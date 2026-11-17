@@ -1,7 +1,9 @@
 # Lexio RL
 
-비대칭 정보 게임에서의 강화학습: 렉시오를 중심으로.
-상대 패 추정(Belief) 모듈이 가치 기반(DMC)·정책 기반(PPO) 학습에 언제, 왜 도움이 되는지 분석한다.
+불완전 정보 게임 렉시오에서의 강화학습: 학습 방법 비교와 상대 패 추론을 통한 성능 향상.
+
+- Q1. 같은 조건(신경망, 학습량, 튜닝 기회)에서 PPO, MC Q, SARSA, Q-learning 중 어느 방법이 가장 좋은가?
+- Q2. 가장 좋은 방법에 상대 패 추론(규칙 필터 → 분류 모델 → VAE → 수읽기)을 한 단계씩 붙이면 각 단계가 얼마나 기여하는가?
 
 ## 문서
 
@@ -11,9 +13,9 @@
 | [docs/decisions.md](docs/decisions.md) | 확정·잠정 결정과 미결정 사항 |
 | [docs/spec/01-game-rules.md](docs/spec/01-game-rules.md) | 렉시오 규칙 (규칙 엔진 기준) |
 | [docs/spec/02-environment.md](docs/spec/02-environment.md) | 학습 환경: 에피소드, 관측, 행동, 보상 |
-| [docs/spec/03-belief.md](docs/spec/03-belief.md) | 상대 패 추정 모듈 (N / C / G / O) |
-| [docs/spec/04-training.md](docs/spec/04-training.md) | DMC(MC·TD·n-step), PPO |
-| [docs/spec/05-experiments.md](docs/spec/05-experiments.md) | 실험 조합, 가설, 지표, 분석 |
+| [docs/spec/03-belief.md](docs/spec/03-belief.md) | 상대 패 추론 단계 (B0~B4, Oracle)와 각 모듈의 학습 |
+| [docs/spec/04-training.md](docs/spec/04-training.md) | 공통 신경망 구조와 PPO·MC Q·SARSA·Q-learning의 손실·목표값 |
+| [docs/spec/05-experiments.md](docs/spec/05-experiments.md) | 1·2단계 실험 구성, 가설, 지표, 분석 |
 
 ## 문서 작성 규칙
 
