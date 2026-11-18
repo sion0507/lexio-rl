@@ -12,6 +12,7 @@
 | [CONTEXT.md](CONTEXT.md) | 용어집: 문서·코드·이슈에서 쓰는 표준 용어와 피할 표현 |
 | [docs/proposal.md](docs/proposal.md) | 연구 계획서 원문 |
 | [docs/decisions.md](docs/decisions.md) | 확정·잠정 결정과 미결정 사항 |
+| [docs/2026-11-18-changes-since-draft.md](docs/2026-11-18-changes-since-draft.md) | 제안서 초안만 읽은 팀원용: 초안 이후 바뀐 점·확정된 점·미정인 점 |
 | [docs/2026-11-18-design-review.md](docs/2026-11-18-design-review.md) | 2026-11-18 설계 점검에서 새로 정한 것 요약 (D-29~D-45) |
 | [docs/spec/01-game-rules.md](docs/spec/01-game-rules.md) | 렉시오 규칙 (제작사 공식 규칙 기준) |
 | [docs/spec/02-environment.md](docs/spec/02-environment.md) | 학습 환경: 에피소드, 관측, 행동, 보상 |
