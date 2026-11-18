@@ -3,17 +3,19 @@
 불완전 정보 게임 렉시오에서의 강화학습: 학습 방법 비교와 상대 패 추론을 통한 성능 향상.
 
 - Q1. 같은 조건(신경망, 학습량, 튜닝 기회)에서 PPO, MC Q, SARSA, Q-learning 중 어느 방법이 가장 좋은가?
-- Q2. 가장 좋은 방법에 상대 패 추론(규칙 필터 → 분류 모델 → VAE → 수읽기)을 한 단계씩 붙이면 각 단계가 얼마나 기여하는가?
+- Q2. 가장 좋은 방법에 상대 패 추론(규칙 필터 → 분류 모델 → VAE → 수읽기)을 한 수준씩 붙이면 각 belief 수준이 얼마나 기여하는가?
 
 ## 문서
 
 | 문서 | 내용 |
 | --- | --- |
+| [CONTEXT.md](CONTEXT.md) | 용어집: 문서·코드·이슈에서 쓰는 표준 용어와 피할 표현 |
 | [docs/proposal.md](docs/proposal.md) | 연구 계획서 원문 |
 | [docs/decisions.md](docs/decisions.md) | 확정·잠정 결정과 미결정 사항 |
-| [docs/spec/01-game-rules.md](docs/spec/01-game-rules.md) | 렉시오 규칙 (규칙 엔진 기준) |
+| [docs/2026-11-18-design-review.md](docs/2026-11-18-design-review.md) | 2026-11-18 설계 점검에서 새로 정한 것 요약 (D-29~D-45) |
+| [docs/spec/01-game-rules.md](docs/spec/01-game-rules.md) | 렉시오 규칙 (제작사 공식 규칙 기준) |
 | [docs/spec/02-environment.md](docs/spec/02-environment.md) | 학습 환경: 에피소드, 관측, 행동, 보상 |
-| [docs/spec/03-belief.md](docs/spec/03-belief.md) | 상대 패 추론 단계 (B0~B4, Oracle)와 각 모듈의 학습 |
+| [docs/spec/03-belief.md](docs/spec/03-belief.md) | belief 수준 (B0~B4, Oracle)과 각 모듈의 학습 |
 | [docs/spec/04-training.md](docs/spec/04-training.md) | 공통 신경망 구조와 PPO·MC Q·SARSA·Q-learning의 손실·목표값 |
 | [docs/spec/05-experiments.md](docs/spec/05-experiments.md) | 1·2단계 실험 구성, 가설, 지표, 분석, 실험 분담과 결과 공유 |
 
@@ -27,3 +29,4 @@
 - 결정이 생기면 `docs/decisions.md`에 번호(D-xx)를 붙여 기록하고, 관련 스펙 문서에서 그 번호를 참조한다
 - 아직 정하지 않은 것은 `docs/decisions.md`의 미결정 사항(Q-xx)에 적고, 스펙에는 `확인 필요 (Q-xx)`로 표시한다
 - 바뀐 결정은 지우지 않고 상태를 `변경됨`으로 바꾼 뒤 새 번호로 다시 적는다
+- 용어는 [CONTEXT.md](CONTEXT.md)를 따른다. 새 용어가 생기거나 뜻이 바뀌면 거기에 먼저 적는다
