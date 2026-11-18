@@ -1,12 +1,20 @@
 from collections.abc import Sequence
 from operator import index
 from random import Random
+from typing import SupportsIndex
 
 SUIT_COUNT = 4
 NUMBER_COUNT = 15
 TILE_COUNT = NUMBER_COUNT * SUIT_COUNT
 CLOUD_THREE = (3 - 1) * SUIT_COUNT
 MAX_NUMBERS = {3: 9, 4: 13, 5: 15}
+
+
+def as_tile_id(tile: SupportsIndex) -> int:
+    try:
+        return index(tile)
+    except TypeError as exc:
+        raise ValueError("Tile IDs must be integers") from exc
 
 
 def single_rank(tile: int) -> tuple[int, int]:
@@ -31,10 +39,7 @@ def deal_hands(
     if len(hands) != num_players or any(len(hand) != hand_size for hand in hands):
         raise ValueError(f"Expected {num_players} hands of {hand_size} tiles each")
 
-    try:
-        tile_ids = [tuple(index(tile) for tile in hand) for hand in hands]
-    except TypeError as exc:
-        raise ValueError("Tile IDs must be integers") from exc
+    tile_ids = [tuple(as_tile_id(tile) for tile in hand) for hand in hands]
     if sorted(tile for hand in tile_ids for tile in hand) != deck:
         raise ValueError("The hands must contain every tile in the deck exactly once")
     return tuple(set(hand) for hand in tile_ids)

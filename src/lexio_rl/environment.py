@@ -1,13 +1,12 @@
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
-from operator import index
 
 import numpy as np
 from numpy.typing import NDArray
 
 from ._round import Round
-from ._tiles import NUMBER_COUNT, TILE_COUNT, deal_hands, single_rank
+from ._tiles import NUMBER_COUNT, TILE_COUNT, as_tile_id, deal_hands, single_rank
 
 
 class ActionKind(IntEnum):
@@ -32,9 +31,11 @@ class ActionFeatures:
 
 @dataclass(frozen=True)
 class Action:
+    """A move identified by its kind and tile IDs."""
+
     tiles: tuple[int, ...]
     kind: ActionKind
-    rank_key: tuple[int, ...]
+    rank_key: tuple[int, ...] = field(compare=False)
     features: ActionFeatures = field(compare=False)
 
 
@@ -83,7 +84,7 @@ class LexioEnv:
         seat = round_state.current_player
         if seat is None:
             return ()
-        remaining = len(round_state.hands[seat])
+        remaining = len(round_state.hand(seat))
         return tuple(_encode_action(tile, remaining) for tile in round_state.legal_plays())
 
     def step(self, action: Action) -> StepResult:
@@ -92,11 +93,7 @@ class LexioEnv:
         if action.kind == ActionKind.PASS and not action.tiles:
             round_state.play(None)
         elif action.kind == ActionKind.SINGLE and len(action.tiles) == 1:
-            try:
-                tile = index(action.tiles[0])
-            except TypeError as exc:
-                raise ValueError("Tile IDs must be integers") from exc
-            round_state.play(tile)
+            round_state.play(as_tile_id(action.tiles[0]))
         else:
             raise ValueError("Expected a single or pass action")
 
@@ -115,7 +112,7 @@ class LexioEnv:
 
     @staticmethod
     def _observation(round_state: Round, seat: int) -> Observation:
-        return Observation(seat, _indicator(TILE_COUNT, round_state.hands[seat]))
+        return Observation(seat, _indicator(TILE_COUNT, round_state.hand(seat)))
 
 
 def _encode_action(tile: int | None, remaining: int) -> Action:

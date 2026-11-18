@@ -1,4 +1,5 @@
 import random
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -163,6 +164,18 @@ def test_single_and_pass_features_use_the_fixed_encoding() -> None:
     assert passed.features.representative_number.shape == (15,)
     assert tile_ids(passed.features.representative_number) == ()
     assert passed.features.remaining_count == 12
+
+
+def test_rank_metadata_does_not_change_which_action_is_played() -> None:
+    env = LexioEnv()
+    env.reset(3, hands=deal_by_suit())
+    single = action_for(env, tile_id(4))
+    action_with_changed_rank = replace(single, rank_key=(999,))
+
+    assert action_with_changed_rank in env.legal_actions()
+    result = env.step(action_with_changed_rank)
+    assert result.observation is not None
+    assert result.observation.seat == 1
 
 
 def test_a_duplicate_tile_in_a_deal_is_rejected() -> None:
