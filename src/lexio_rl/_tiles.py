@@ -6,6 +6,7 @@ from typing import SupportsIndex
 SUIT_COUNT = 4
 NUMBER_COUNT = 15
 TILE_COUNT = NUMBER_COUNT * SUIT_COUNT
+TWO_TILES = frozenset(range(SUIT_COUNT, 2 * SUIT_COUNT))
 CLOUD_THREE = (3 - 1) * SUIT_COUNT
 MAX_NUMBERS = {3: 9, 4: 13, 5: 15}
 

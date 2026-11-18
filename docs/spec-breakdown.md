@@ -44,7 +44,7 @@ graph LR
 
 - **풀려는 문제**: 공식 규칙을 정확히 따르는 렉시오 환경이 없어서 아무 실험도 시작할 수 없음
 - **포함**
-  - [01-game-rules.md](spec/01-game-rules.md) 전체: 타일·서열, 조합 판정과 비교(스트레이트 3.1절 포함), 진행(구름 3 선, 패스 후 재참여), 정산 (D-39~D-43, D-45)
+  - [01-game-rules.md](spec/01-game-rules.md) 전체: 타일·서열, 조합 판정과 비교(스트레이트 3.1절 포함), 진행(구름 3 선, 패스 후 재참여), `2` 배수를 적용한 정산 (D-39~D-42, D-45, D-58)
   - [02-environment.md](spec/02-environment.md) 전체: 1라운드 에피소드와 종료 시 보상 하나(D-03), 관측 인코딩(상대 패 제외, D-04), 행동 특징, 정규화 보상, 학습용 실제 패, 인터페이스(`reset`, `legal_actions`, `step`, `true_hands`, `from_sample`, `clone`), 시드 재현성
   - 3·4·5인을 설정값으로 받는 구조 (D-08). 기본 실험이 3인이므로(D-18) 테스트는 3인 위주
   - 프로젝트 골격: Python + PyTorch(D-12) 패키지 구조, uv 설치·테스트 실행 방법 (D-53: Python 3.13, uv, numpy, pytest. PyTorch는 아직 넣지 않음)

@@ -10,7 +10,7 @@
 | 문서 | 내용 |
 | --- | --- |
 | [CONTEXT.md](CONTEXT.md) | 용어집: 문서·코드·이슈에서 쓰는 표준 용어와 피할 표현 |
-| [docs/proposal.md](docs/proposal.md) | 연구 계획서 원문 |
+| [docs/proposal.md](docs/proposal.md) | 연구 계획서 (정산 규칙 정정 반영) |
 | [docs/decisions.md](docs/decisions.md) | 확정·잠정 결정과 미결정 사항 |
 | [docs/spec-breakdown.md](docs/spec-breakdown.md) | 구현을 `/to-spec` 단위 7개로 나눈 계획과 순서 |
 | [docs/2026-11-18-changes-since-draft.md](docs/2026-11-18-changes-since-draft.md) | 제안서 초안만 읽은 팀원용: 초안 이후 바뀐 점·확정된 점·미정인 점 |
@@ -50,7 +50,7 @@ while True:
         break
 ```
 
-`current_player`와 관측의 `seat`는 0부터 시작하는 좌석 번호다. 관측의 `hand`는 그 좌석 손패의 60차원 배열이다. 라운드 중 `step`은 다음 좌석의 관측과 좌석별 0 보상을 반환한다. 종료 시에는 관측이 `None`이고, `scores`와 `rewards`에 각각 정산 점수와 정규화 보상이 좌석 순서대로 담긴다.
+`current_player`와 관측의 `seat`는 0부터 시작하는 좌석 번호다. 관측의 `hand`는 그 좌석 손패의 60차원 배열이다. 라운드 중 `step`은 다음 좌석의 관측과 좌석별 0 보상을 반환한다. 종료 시에는 관측이 `None`이고, `scores`와 `rewards`에 각각 `2` 배수를 반영한 정산 점수와 정규화 보상이 좌석 순서대로 담긴다. [게임 규칙 5절](docs/spec/01-game-rules.md#5-점수-정산-d-58)
 
 실험은 팀원 각자의 컴퓨터에 나눠 돌리고, 결과 요약을 `results/`에 커밋해 합친다 (D-28, 흐름과 결과 형식은 [05-experiments.md](docs/spec/05-experiments.md) 8절).
 

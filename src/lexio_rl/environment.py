@@ -100,8 +100,8 @@ class LexioEnv:
         seat = round_state.current_player
         if seat is None:
             scores = round_state.scores()
-            scale = (round_state.num_players - 1) * round_state.hand_size
-            return StepResult(None, True, scores, tuple(score / scale for score in scores))
+            rewards = tuple(score / round_state.score_scale for score in scores)
+            return StepResult(None, True, scores, rewards)
         observation = self._observation(round_state, seat)
         return StepResult(observation, False, None, (0.0,) * round_state.num_players)
 

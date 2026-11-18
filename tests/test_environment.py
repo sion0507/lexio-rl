@@ -1,5 +1,6 @@
 import random
 from dataclasses import replace
+from itertools import islice
 
 import numpy as np
 import pytest
@@ -132,12 +133,42 @@ def test_round_stops_on_the_last_tile_and_settles_by_seat() -> None:
     result = env.step(last)
     assert result.done
     assert result.observation is None
-    assert result.scores == (11, -1, -10)
-    assert result.rewards == pytest.approx((11 / 24, -1 / 24, -10 / 24))
+    # The two players who still have tiles each hold one tile numbered 2.
+    assert result.scores == (22, -2, -20)
+    assert result.rewards == pytest.approx((22 / 384, -2 / 384, -20 / 384))
     assert env.current_player is None
     assert env.legal_actions() == ()
     with pytest.raises(RuntimeError):
         env.step(last)
+
+
+@pytest.mark.parametrize(
+    ("held_twos", "scores"),
+    [(0, (24, -12, -12)), (2, (60, -84, 24)), (4, (204, -372, 168))],
+)
+def test_each_remaining_two_doubles_the_entire_hand_for_settlement(
+    held_twos: int, scores: tuple[int, ...]
+) -> None:
+    twos = tuple(tile_id(2, suit) for suit in range(4))
+    cloud_three = tile_id(3)
+    other_tiles = iter(tile for tile in range(36) if tile not in (cloud_three, *twos))
+    winner_tiles = (cloud_three, *twos[held_twos:])
+    hands = (
+        (*winner_tiles, *islice(other_tiles, 12 - len(winner_tiles))),
+        (*twos[:held_twos], *islice(other_tiles, 12 - held_twos)),
+        tuple(other_tiles),
+    )
+    env = LexioEnv()
+    env.reset(3, hands=hands)
+    for _ in range(11):
+        env.step(env.legal_actions()[0])
+        env.step(action_for(env))
+        env.step(action_for(env))
+
+    result = env.step(env.legal_actions()[0])
+    assert result.done
+    assert result.scores == scores
+    assert result.rewards == pytest.approx(tuple(score / 384 for score in scores))
 
 
 def test_single_and_pass_features_use_the_fixed_encoding() -> None:

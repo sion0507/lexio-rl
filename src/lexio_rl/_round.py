@@ -1,11 +1,13 @@
-from ._tiles import CLOUD_THREE, single_rank
+from ._tiles import CLOUD_THREE, TWO_TILES, single_rank
+
+MAX_SETTLEMENT_MULTIPLIER = 2 ** len(TWO_TILES)
 
 
 class Round:
     def __init__(self, hands: tuple[set[int], ...]) -> None:
         self._hands = hands
         self.num_players = len(hands)
-        self.hand_size = len(hands[0])
+        self.score_scale = MAX_SETTLEMENT_MULTIPLIER * (self.num_players - 1) * len(hands[0])
         self.current_player: int | None = next(
             seat for seat, hand in enumerate(hands) if CLOUD_THREE in hand
         )
@@ -54,9 +56,9 @@ class Round:
         self.current_player = (seat + 1) % self.num_players
 
     def scores(self) -> tuple[int, ...]:
-        remaining = tuple(len(hand) for hand in self._hands)
-        total = sum(remaining)
-        return tuple(total - self.num_players * count for count in remaining)
+        weighted_counts = tuple(len(hand) * 2 ** len(hand & TWO_TILES) for hand in self._hands)
+        total = sum(weighted_counts)
+        return tuple(total - self.num_players * count for count in weighted_counts)
 
     def _beats_floor(self, tile: int) -> bool:
         return self.floor is None or single_rank(tile) > single_rank(self.floor)
