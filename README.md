@@ -15,7 +15,12 @@
 | [docs/spec/02-environment.md](docs/spec/02-environment.md) | 학습 환경: 에피소드, 관측, 행동, 보상 |
 | [docs/spec/03-belief.md](docs/spec/03-belief.md) | 상대 패 추론 단계 (B0~B4, Oracle)와 각 모듈의 학습 |
 | [docs/spec/04-training.md](docs/spec/04-training.md) | 공통 신경망 구조와 PPO·MC Q·SARSA·Q-learning의 손실·목표값 |
-| [docs/spec/05-experiments.md](docs/spec/05-experiments.md) | 1·2단계 실험 구성, 가설, 지표, 분석 |
+| [docs/spec/05-experiments.md](docs/spec/05-experiments.md) | 1·2단계 실험 구성, 가설, 지표, 분석, 실험 분담과 결과 공유 |
+
+## 실행 방법
+
+실험은 팀원 각자의 컴퓨터에 나눠 돌리고, 결과 요약을 `results/`에 커밋해 합친다 (D-28, 흐름과 결과 형식은 [05-experiments.md](docs/spec/05-experiments.md) 8절).
+설치·실행 명령은 구현 세팅 후 여기에 적는다.
 
 ## 문서 작성 규칙
 
