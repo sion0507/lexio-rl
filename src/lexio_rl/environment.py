@@ -8,7 +8,10 @@ from numpy.typing import NDArray
 
 from ._combinations import ActionKind as ActionKind, Combination
 from ._round import Round
-from ._tiles import NUMBER_COUNT, TILE_COUNT, as_tile_id, deal_hands
+from ._tiles import MAX_NUMBERS, NUMBER_COUNT, TILE_COUNT, as_tile_id, deal_hands
+
+MIN_PLAYERS = min(MAX_NUMBERS)
+MAX_OPPONENTS = max(MAX_NUMBERS) - 1
 
 
 @dataclass(frozen=True, eq=False)
@@ -49,8 +52,19 @@ class PublicHistory:
 
 @dataclass(frozen=True, eq=False)
 class Observation:
+    """The acting seat's hand and a snapshot of public round information."""
+
     seat: int
     hand: NDArray[np.int8]
+    floor_tiles: NDArray[np.int8]
+    floor_kind: NDArray[np.int8]
+    is_leading: bool
+    played_tiles: NDArray[np.int8]
+    opponent_played_tiles: NDArray[np.int8]
+    opponent_remaining_counts: NDArray[np.int8]
+    consecutive_passes: int
+    num_players_one_hot: NDArray[np.int8]
+    opponent_mask: NDArray[np.int8]
 
 
 @dataclass(frozen=True, eq=False)
@@ -166,9 +180,35 @@ class LexioEnv:
             raise RuntimeError("Call reset before playing a round")
         return self._round
 
-    @staticmethod
-    def _observation(round_state: Round, seat: int) -> Observation:
-        return Observation(seat, _indicator(TILE_COUNT, round_state.hand(seat)))
+    def _observation(self, round_state: Round, seat: int) -> Observation:
+        num_players = round_state.num_players
+        opponent_slots = range(num_players - 1)
+        remaining_counts = np.zeros(MAX_OPPONENTS, dtype=np.int8)
+        for slot in opponent_slots:
+            opponent = (seat + slot + 1) % num_players
+            remaining_counts[slot] = round_state.hand_size(opponent)
+
+        # The acting seat is row zero, followed by opponents in turn order.
+        played_by_seat = np.zeros((MAX_OPPONENTS + 1, TILE_COUNT), dtype=np.int8)
+        for move in self._moves:
+            if move.tiles:
+                relative_seat = (move.seat - seat) % num_players
+                played_by_seat[relative_seat, list(move.tiles)] = 1
+
+        floor = round_state.floor
+        return Observation(
+            seat=seat,
+            hand=_indicator(TILE_COUNT, round_state.hand(seat)),
+            floor_tiles=_indicator(TILE_COUNT, floor.tiles if floor is not None else ()),
+            floor_kind=_indicator(len(ActionKind) - 1, (floor.kind,) if floor is not None else ()),
+            is_leading=floor is None,
+            played_tiles=played_by_seat.max(axis=0),
+            opponent_played_tiles=played_by_seat[1:],
+            opponent_remaining_counts=remaining_counts,
+            consecutive_passes=round_state.consecutive_passes,
+            num_players_one_hot=_indicator(len(MAX_NUMBERS), (num_players - MIN_PLAYERS,)),
+            opponent_mask=_indicator(MAX_OPPONENTS, opponent_slots),
+        )
 
 
 def _encode_action(play: Combination | None, remaining: int) -> Action:
