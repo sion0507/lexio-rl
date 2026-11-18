@@ -2,6 +2,7 @@ import random
 from dataclasses import replace
 from itertools import islice
 
+import numpy as np
 import pytest
 
 from lexio_rl import Action, ActionKind, LexioEnv, PublicMove
@@ -19,6 +20,109 @@ def deal_by_suit() -> tuple[tuple[int, ...], ...]:
 def action_for(env: LexioEnv, tile: int | None = None) -> Action:
     tiles = () if tile is None else (tile,)
     return next(action for action in env.legal_actions() if action.tiles == tiles)
+
+
+@pytest.mark.parametrize(
+    ("players", "expected_num_players_one_hot", "remaining_counts", "opponent_mask"),
+    [
+        (3, (1, 0, 0), (12, 12, 0, 0), (1, 1, 0, 0)),
+        (4, (0, 1, 0), (13, 13, 13, 0), (1, 1, 1, 0)),
+        (5, (0, 0, 1), (12, 12, 12, 12), (1, 1, 1, 1)),
+    ],
+)
+def test_reset_observation_has_fixed_shapes_and_marks_the_lead(
+    players: int,
+    expected_num_players_one_hot: tuple[int, ...],
+    remaining_counts: tuple[int, ...],
+    opponent_mask: tuple[int, ...],
+) -> None:
+    env = LexioEnv()
+    env.reset(3, seed=0)
+    env.step(env.legal_actions()[0])
+    observation = env.reset(players, seed=42)
+
+    for array, shape in (
+        (observation.hand, (60,)),
+        (observation.floor_tiles, (60,)),
+        (observation.floor_kind, (8,)),
+        (observation.played_tiles, (60,)),
+        (observation.opponent_played_tiles, (4, 60)),
+        (observation.opponent_remaining_counts, (4,)),
+        (observation.num_players_one_hot, (3,)),
+        (observation.opponent_mask, (4,)),
+    ):
+        assert isinstance(array, np.ndarray)
+        assert array.shape == shape
+        assert array.dtype == np.int8
+
+    assert observation.is_leading is True
+    assert type(observation.consecutive_passes) is int
+    assert observation.consecutive_passes == 0
+    assert not observation.floor_tiles.any()
+    assert not observation.floor_kind.any()
+    assert not observation.played_tiles.any()
+    assert not observation.opponent_played_tiles.any()
+    np.testing.assert_array_equal(observation.opponent_remaining_counts, remaining_counts)
+    np.testing.assert_array_equal(observation.num_players_one_hot, expected_num_players_one_hot)
+    np.testing.assert_array_equal(observation.opponent_mask, opponent_mask)
+
+
+def test_observation_rotates_public_plays_and_tracks_the_floor_and_passes() -> None:
+    cloud, star, moon = deal_by_suit()
+    opening_pair = (tile_id(3), tile_id(3, 3))
+    higher_pair = (tile_id(7, 2), tile_id(7, 3))
+    env = scenario(
+        (tuple(tile for tile in cloud if tile not in opening_pair), star, moon),
+        floor=PublicMove(0, ActionKind.PAIR, opening_pair),
+    )
+
+    after_pass = env.step(action_for(env)).observation
+    assert after_pass is not None
+    assert after_pass.seat == 2
+    assert after_pass.is_leading is False
+    assert after_pass.consecutive_passes == 1
+    assert tile_ids(after_pass.floor_tiles) == opening_pair
+    assert tile_ids(after_pass.floor_kind) == (1,)
+    assert tile_ids(after_pass.played_tiles) == opening_pair
+    assert tuple(map(tile_ids, after_pass.opponent_played_tiles)) == (opening_pair, (), (), ())
+    np.testing.assert_array_equal(after_pass.opponent_remaining_counts, (10, 12, 0, 0))
+
+    play = next(action for action in env.legal_actions() if action.tiles == higher_pair)
+    active = env.step(play).observation
+    assert active is not None
+    assert active.seat == 0
+    assert active.consecutive_passes == 0
+    assert tile_ids(active.floor_tiles) == higher_pair
+    assert tile_ids(active.played_tiles) == (*opening_pair, *higher_pair)
+    assert tuple(map(tile_ids, active.opponent_played_tiles)) == ((), higher_pair, (), ())
+    np.testing.assert_array_equal(active.opponent_remaining_counts, (12, 10, 0, 0))
+
+    env.step(action_for(env))
+    lead = env.step(action_for(env)).observation
+    assert lead is not None
+    assert lead.seat == 2
+    assert lead.is_leading is True
+    assert lead.consecutive_passes == 0
+    assert not lead.floor_tiles.any()
+    assert not lead.floor_kind.any()
+    assert tile_ids(lead.played_tiles) == (*opening_pair, *higher_pair)
+    assert tuple(map(tile_ids, lead.opponent_played_tiles)) == (opening_pair, (), (), ())
+    assert tile_ids(after_pass.played_tiles) == opening_pair
+
+
+def test_observation_is_identical_when_only_opponents_hidden_tiles_change() -> None:
+    cloud, star, moon = deal_by_suit()
+    floor = PublicMove(0, ActionKind.SINGLE, (tile_id(4),))
+    cloud = tuple(tile for tile in cloud if tile not in floor.tiles)
+    original = scenario((cloud, star, moon), floor=floor)
+    resampled = scenario(((star[0], *cloud[1:]), (cloud[0], *star[1:]), moon), floor=floor)
+    assert original.true_hands() != resampled.true_hands()
+
+    expected = original.step(action_for(original)).observation
+    actual = resampled.step(action_for(resampled)).observation
+    assert expected is not None and actual is not None
+    assert expected.seat == actual.seat == 2
+    np.testing.assert_equal(vars(actual), vars(expected))
 
 
 @pytest.mark.parametrize(

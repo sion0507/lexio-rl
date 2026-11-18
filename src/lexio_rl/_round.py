@@ -30,6 +30,9 @@ class Round:
         """Return a read-only snapshot of a seat's hand."""
         return tuple(self._hands[seat])
 
+    def hand_size(self, seat: int) -> int:
+        return len(self._hands[seat])
+
     def legal_plays(self) -> tuple[Combination | None, ...]:
         if self.current_player is None:
             return ()
