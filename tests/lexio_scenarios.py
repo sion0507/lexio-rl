@@ -1,6 +1,17 @@
 from collections.abc import Sequence
 
+import numpy as np
+from numpy.typing import NDArray
+
 from lexio_rl import ActionKind, LexioEnv, PublicHistory, PublicMove
+
+
+def tile_id(number: int, suit: int = 0) -> int:
+    return (number - 1) * 4 + suit
+
+
+def tile_ids(mask: NDArray[np.int8]) -> tuple[int, ...]:
+    return tuple(int(tile) for tile in np.flatnonzero(mask))
 
 
 def scenario(
