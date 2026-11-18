@@ -2,20 +2,10 @@ import random
 from dataclasses import replace
 from itertools import islice
 
-import numpy as np
 import pytest
-from numpy.typing import NDArray
 
-from lexio_scenarios import scenario
 from lexio_rl import Action, ActionKind, LexioEnv, PublicMove
-
-
-def tile_id(number: int, suit: int = 0) -> int:
-    return (number - 1) * 4 + suit
-
-
-def tile_ids(mask: NDArray[np.int8]) -> tuple[int, ...]:
-    return tuple(int(tile) for tile in np.flatnonzero(mask))
+from lexio_scenarios import scenario, tile_id, tile_ids
 
 
 def deal_by_suit() -> tuple[tuple[int, ...], ...]:
@@ -69,7 +59,7 @@ def test_singles_follow_rank_and_a_seat_can_play_after_passing() -> None:
     first = env.reset(3, hands=hands)
     assert first.seat == 0
     assert tile_ids(first.hand) == tuple(sorted(hands[0]))
-    assert [action.tiles[0] for action in env.legal_actions()] == [
+    assert [action.tiles[0] for action in env.legal_actions() if action.kind == ActionKind.SINGLE] == [
         tile_id(3),
         tile_id(3, 3),
         *(tile_id(number) for number in range(4, 10)),
@@ -100,7 +90,7 @@ def test_singles_follow_rank_and_a_seat_can_play_after_passing() -> None:
     assert result.observation.seat == env.current_player == 1
     assert tile_id(4, 3) not in tile_ids(result.observation.hand)
     assert env.legal_actions()[0].tiles == (tile_id(3, 1),)
-    assert all(action.kind == ActionKind.SINGLE for action in env.legal_actions())
+    assert all(action.kind != ActionKind.PASS for action in env.legal_actions())
     with pytest.raises(ValueError):
         env.step(last_pass)
 
@@ -230,7 +220,11 @@ def test_seeded_random_singles_end_a_three_player_round(seed: int) -> None:
 
     # Each played tile permits at most two passes before another tile is played.
     for _ in range(36 * 3):
-        result = env.step(choices.choice(env.legal_actions()))
+        singles_and_pass = [
+            action for action in env.legal_actions()
+            if action.kind in (ActionKind.SINGLE, ActionKind.PASS)
+        ]
+        result = env.step(choices.choice(singles_and_pass))
         if result.done:
             assert result.scores is not None
             assert sum(result.scores) == 0

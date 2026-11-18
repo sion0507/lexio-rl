@@ -32,7 +32,9 @@ uv sync --locked
 uv run --locked pytest
 ```
 
-`lexio_rl.LexioEnv`는 싱글과 패스로 진행하는 라운드를 제공한다. `reset(3, seed=42)`로 분배하거나 `reset(3, hands=...)`에 좌석 순서대로 타일 ID를 넘긴다. 타일 ID는 `(숫자 - 1) * 4 + 무늬`이며 무늬 번호는 구름·별·달·해 순서로 0부터 시작한다.
+`lexio_rl.LexioEnv`는 3·4·5인 라운드의 학습 환경이다. `reset(3, seed=42)`로 분배하거나 `reset(3, hands=...)`에 좌석 순서대로 타일 ID를 넘긴다. 타일 ID는 `(숫자 - 1) * 4 + 무늬`이며 무늬 번호는 구름·별·달·해 순서로 0부터 시작한다.
+
+`legal_actions()`는 싱글·페어·트리플·5장 조합 중 현재 바닥에서 낼 수 있는 조합과 가능한 경우 패스를 반환한다. 각 행동에는 낼 타일, 조합 종류, 대표 숫자 서열, 낸 뒤 남는 장수가 인코딩되어 있다. [환경 명세 3절](docs/spec/02-environment.md#3-행동)
 
 ```python
 from random import Random

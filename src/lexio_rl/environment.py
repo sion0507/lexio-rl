@@ -1,26 +1,14 @@
 from collections.abc import Collection, Sequence
 from copy import copy
 from dataclasses import dataclass, field
-from enum import IntEnum
 from typing import Self
 
 import numpy as np
 from numpy.typing import NDArray
 
+from ._combinations import ActionKind as ActionKind, Combination
 from ._round import Round
-from ._tiles import NUMBER_COUNT, TILE_COUNT, as_tile_id, deal_hands, single_rank
-
-
-class ActionKind(IntEnum):
-    SINGLE = 0
-    PAIR = 1
-    TRIPLE = 2
-    STRAIGHT = 3
-    FLUSH = 4
-    FULL_HOUSE = 5
-    FOUR_OF_A_KIND = 6
-    STRAIGHT_FLUSH = 7
-    PASS = 8
+from ._tiles import NUMBER_COUNT, TILE_COUNT, as_tile_id, deal_hands
 
 
 @dataclass(frozen=True, eq=False)
@@ -33,7 +21,7 @@ class ActionFeatures:
 
 @dataclass(frozen=True)
 class Action:
-    """A move identified by its kind and tile IDs."""
+    """A move identified by its kind and ascending tile IDs."""
 
     tiles: tuple[int, ...]
     kind: ActionKind
@@ -74,7 +62,7 @@ class StepResult:
 
 
 class LexioEnv:
-    """A turn-based, singles-only Lexio round for three to five seats."""
+    """A turn-based Lexio round for three to five seats."""
 
     def __init__(self) -> None:
         self._round: Round | None = None
@@ -142,13 +130,13 @@ class LexioEnv:
         return other
 
     def legal_actions(self) -> tuple[Action, ...]:
-        """Return singles in ascending rank order, followed by pass when legal."""
+        """Return combinations ordered by size and rank, followed by pass when legal."""
         round_state = self._require_round()
         seat = round_state.current_player
         if seat is None:
             return ()
         remaining = len(round_state.hand(seat))
-        return tuple(_encode_action(tile, remaining) for tile in round_state.legal_plays())
+        return tuple(_encode_action(play, remaining) for play in round_state.legal_plays())
 
     def step(self, action: Action) -> StepResult:
         """Play a legal action and return the next seat's observation."""
@@ -168,15 +156,10 @@ class LexioEnv:
         if seat is None:
             raise RuntimeError("The round has ended")
 
-        if kind == ActionKind.PASS and not tiles:
-            round_state.play(None)
-            self._moves.append(PublicMove(seat, ActionKind.PASS, ()))
-        elif kind == ActionKind.SINGLE and len(tiles) == 1:
-            tile = as_tile_id(tiles[0])
-            round_state.play(tile)
-            self._moves.append(PublicMove(seat, ActionKind.SINGLE, (tile,)))
-        else:
-            raise ValueError("Expected a single or pass action")
+        tile_ids = tuple(as_tile_id(tile) for tile in tiles)
+        action_kind = ActionKind(kind)
+        round_state.play(action_kind, tile_ids)
+        self._moves.append(PublicMove(seat, action_kind, tile_ids))
 
     def _require_round(self) -> Round:
         if self._round is None:
@@ -188,21 +171,17 @@ class LexioEnv:
         return Observation(seat, _indicator(TILE_COUNT, round_state.hand(seat)))
 
 
-def _encode_action(tile: int | None, remaining: int) -> Action:
-    tiles: tuple[int, ...]
-    rank_key: tuple[int, ...]
-    representative_indices: tuple[int, ...]
-    if tile is None:
+def _encode_action(play: Combination | None, remaining: int) -> Action:
+    if play is None:
         tiles = ()
         kind = ActionKind.PASS
         rank_key = ()
         representative_indices = ()
     else:
-        tiles = (tile,)
-        kind = ActionKind.SINGLE
-        number_rank, suit_rank = single_rank(tile)
-        rank_key = (number_rank, suit_rank)
-        representative_indices = (number_rank,)
+        tiles = play.tiles
+        kind = play.kind
+        rank_key = play.rank_key
+        representative_indices = (play.representative_number_index,)
 
     features = ActionFeatures(
         tiles=_indicator(TILE_COUNT, tiles),
