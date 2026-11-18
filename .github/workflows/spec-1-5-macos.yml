@@ -1,0 +1,31 @@
+name: Spec 1-5 macOS verification
+
+on:
+  push:
+    branches: [8-random-play-smoke]
+    paths: [.github/workflows/spec-1-5-macos.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: Lexio 한글 경로
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.9'
+          enable-cache: false
+      - name: Install and test from a path containing spaces and Korean characters
+        working-directory: Lexio 한글 경로
+        run: |
+          sw_vers
+          uname -m
+          uv sync --locked
+          uv run --locked python --version
+          uv run --locked pytest -q
