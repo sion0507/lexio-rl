@@ -132,9 +132,9 @@ The guarantees behind most imperfect-information game methods and metrics hold o
 - Rudolph et al.'s whole evaluation relies on exact exploitability in 2-player zero-sum games — [arXiv HTML v3](https://arxiv.org/html/2502.08938v3). This metric does not carry the same meaning in 3+ player games (see Pluribus and ColosseumRL above).
 
 ### Inferences
-- **Lexio's payoff structure (own derivation; check against the rules).** If each pair settles the difference in remaining tiles, player i's payoff is u_i = Σ_{j≠i}(n_j − n_i) = S − N·n_i, where S is total remaining tiles and N is the player count. So:
+- **Lexio's payoff structure.** Each seat's count for settlement is w_i = n_i × 2^k_i, where n_i is its remaining hand size and k_i is its number of remaining 2s. Player i's payoff is u_i = Σ_{j≠i}(w_j − w_i) = S − N·w_i, where S is the sum of those counts and N is the player count. [Didanonia's official scoring guide](https://lexio.co.kr/bbs/board.php?bo_table=0107)
   - The game is constant-sum (Σ u_i = 0). Payoffs decompose pairwise, which resembles the constant-sum polymatrix structure in MacQueen & Wright, but the play dynamics are not pairwise. The polymatrix guarantees should therefore not be assumed to apply. This is worth a sentence in the proposal as an open question.
-  - Your payoff rises when other players keep tiles, not just when you shed yours. Late in a round, a player who cannot go out first can still choose whom to block. That is a kingmaking and implicit-coalition channel absent in 2-player games.
+  - Your payoff rises with other players' counts after applying the multiplier. Late in a round, a player who cannot go out first can still choose whom to block. That is a kingmaking and implicit-coalition channel absent in 2-player games.
 - **Which assumptions break, by method:**
   - PPO/MMD self-play: Rudolph et al.'s justification (low exploitability, links to MMD/regularized equilibrium learning in 2-player zero-sum) does not transfer. In 3+ players, low single-agent exploitability does not imply safety, and there is no unique target.
   - MC Q / SARSA / Q-learning: treating the other players as part of the environment makes the environment non-stationary under self-play in any number of players. With N−1 co-adapting opponents, though, the "environment" is a mixture of co-players, and the target can drift more.

@@ -169,10 +169,10 @@ The literature names several structural features as the source of difficulty: ac
 - **Player count:**
   - Wyss lists the free-for-all 3-player "Threechu" and the 6-player 3 vs 3 "Tichu Tientsin" as untested future work — [Wyss](https://prg.inf.unibe.ch/wp-content/uploads/2024/08/BA_NicolasWyss.pdf)
   - Rudolph et al. (cited in the team proposal) state their results cover only 2-player games — [proposal ref](https://www.mit.edu/~gfarina/2026/iclr26_reevaluating) (not re-verified here)
-- **Lexio rules (from the team's proposal, not independently verified here):**
+- **Lexio rules:**
   - 60 tiles, 4 suits × 1–15. Players 3/4/5 use 1–9 / 1–13 / 1–15, with 12 / 13 / 12 tiles each, so all tiles are always dealt.
   - Combinations: singles, pairs, triples and 5-tile poker hands.
-  - Pairwise settlement by remaining-tile differences; no teams, no bidding.
+  - Pairwise settlement by the difference in hand counts after doubling the whole hand for each remaining 2. No teams or bidding. [Didanonia's official scoring guide](https://lexio.co.kr/bbs/board.php?bo_table=0107)
   
   Source: [proposal.md, local]; rules sources listed there: [만두게임즈](https://www.didanonia.com/lexio), [Wikipedia ko](https://ko.wikipedia.org/wiki/렉시오)
 
@@ -183,7 +183,7 @@ The literature names several structural features as the source of difficulty: ac
 | Players | 3 fixed | 4 fixed | 4 fixed | 4 fixed | 4 fixed (Chef's Hat) | **3–5 variable; deck size changes with count** |
 | Teams | 1 vs 2 asymmetric | none | 2 vs 2 | 2 vs 2 | none | **none** |
 | Pre-play phase | bidding | none | tribute | bets + passing | role exchange | **none** |
-| Payoff | WP or ADP (with multipliers) | winner takes sum of losers' cards | level advance | team point diff | rank/role | **pairwise differences; non-winners' relative counts matter** |
+| Payoff | WP or ADP (with multipliers) | winner takes sum of losers' cards | level advance | team point diff | rank/role | **pairwise differences after applying the multiplier for remaining 2s** |
 | Cards per hand | 17 / 20 | 13 | 27 | 14 | varies | **12–13** |
 | Action space | 27,472 | ~1.7k–20k | up to 10^4 | ~10^3 (simplified) | small | **singles/pairs/triples + ≤1,287 five-tile combos per hand (proposal)** |
 
