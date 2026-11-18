@@ -23,8 +23,36 @@
 
 ## 실행 방법
 
+Windows에서는 `winget install --id=astral-sh.uv -e`로 uv를 설치한다. macOS·Linux에서는 `curl -LsSf https://astral.sh/uv/install.sh | sh`를 실행한다. 다른 설치 방법은 [uv 공식 설치 문서](https://docs.astral.sh/uv/getting-started/installation/)를 참고한다.
+
+저장소 루트에서 다음 명령을 실행한다. uv가 Python 3.13과 잠금 파일에 기록된 의존성을 준비하고 `lexio_rl` 패키지를 설치한다 ([D-53·D-56](docs/decisions.md)).
+
+```sh
+uv sync --locked
+uv run --locked pytest
+```
+
+`lexio_rl.LexioEnv`는 싱글과 패스로 진행하는 라운드를 제공한다. `reset(3, seed=42)`로 분배하거나 `reset(3, hands=...)`에 좌석 순서대로 타일 ID를 넘긴다. 타일 ID는 `(숫자 - 1) * 4 + 무늬`이며 무늬 번호는 구름·별·달·해 순서로 0부터 시작한다.
+
+```python
+from random import Random
+
+from lexio_rl import LexioEnv
+
+env = LexioEnv()
+choices = Random(7)
+env.reset(3, seed=42)
+
+while True:
+    result = env.step(choices.choice(env.legal_actions()))
+    if result.done:
+        print(result.scores, result.rewards)
+        break
+```
+
+`current_player`와 관측의 `seat`는 0부터 시작하는 좌석 번호다. 관측의 `hand`는 그 좌석 손패의 60차원 배열이다. 라운드 중 `step`은 다음 좌석의 관측과 좌석별 0 보상을 반환한다. 종료 시에는 관측이 `None`이고, `scores`와 `rewards`에 각각 정산 점수와 정규화 보상이 좌석 순서대로 담긴다.
+
 실험은 팀원 각자의 컴퓨터에 나눠 돌리고, 결과 요약을 `results/`에 커밋해 합친다 (D-28, 흐름과 결과 형식은 [05-experiments.md](docs/spec/05-experiments.md) 8절).
-설치·실행 명령은 구현 세팅 후 여기에 적는다.
 
 ## 문서 작성 규칙
 
