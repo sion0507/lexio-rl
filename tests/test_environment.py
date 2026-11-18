@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from lexio_rl import Action, ActionKind, LexioEnv
+from lexio_scenarios import scenario
+from lexio_rl import Action, ActionKind, LexioEnv, PublicMove
 
 
 def tile_id(number: int, suit: int = 0) -> int:
@@ -237,3 +238,149 @@ def test_seeded_random_singles_end_a_three_player_round(seed: int) -> None:
             break
     else:
         pytest.fail("The singles round did not finish within 108 turns")
+
+
+def test_true_hands_returns_current_hands_as_a_separate_seat_ordered_snapshot() -> None:
+    env = LexioEnv()
+    hands = deal_by_suit()
+    observation = env.reset(3, hands=hands)
+    original = env.true_hands()
+    expected = tuple(tuple(sorted(hand)) for hand in hands)
+
+    result = env.step(action_for(env, tile_id(4)))
+    assert original == expected
+    assert env.true_hands() == (
+        tuple(tile for tile in expected[0] if tile != tile_id(4)),
+        expected[1],
+        expected[2],
+    )
+    assert tile_ids(observation.hand) == expected[0]
+    assert result.observation is not None
+    assert tile_ids(result.observation.hand) == expected[1]
+
+
+def test_from_sample_replays_the_floor_and_a_partial_pass_streak() -> None:
+    cloud, star, moon = deal_by_suit()
+    env = LexioEnv()
+    env.reset(3, hands=(star, moon, cloud))
+    env.step(action_for(env, tile_id(4)))
+    env.step(action_for(env))
+    history = env.public_history()
+
+    restored = LexioEnv.from_sample(history, env.true_hands())
+    assert history.starting_player == 2
+    assert [(move.seat, move.kind, move.tiles) for move in history.moves] == [
+        (2, ActionKind.SINGLE, (tile_id(4),)),
+        (0, ActionKind.PASS, ()),
+    ]
+    assert restored.current_player == env.current_player == 1
+    assert restored.true_hands() == env.true_hands()
+    assert restored.legal_actions() == env.legal_actions()
+    assert action_for(restored, tile_id(4, 2)).kind == ActionKind.SINGLE
+    assert all(action.tiles != (tile_id(3, 2),) for action in restored.legal_actions())
+
+    restored.step(action_for(restored))
+    assert restored.current_player == 2
+    assert action_for(restored, tile_id(3)).kind == ActionKind.SINGLE
+    assert all(action.kind != ActionKind.PASS for action in restored.legal_actions())
+    assert len(history.moves) == 2
+
+
+def test_from_sample_uses_sampled_hidden_tiles() -> None:
+    env = LexioEnv()
+    cloud, star, moon = deal_by_suit()
+    env.reset(3, hands=(cloud, star, moon))
+    env.step(action_for(env, tile_id(4)))
+    cloud, star, moon = env.true_hands()
+    sampled = ((star[0], *cloud[1:]), (cloud[0], *star[1:]), moon)
+
+    restored = LexioEnv.from_sample(env.public_history(), sampled)
+    assert restored.true_hands() == tuple(tuple(sorted(hand)) for hand in sampled)
+    assert restored.current_player == 1
+
+
+def test_from_sample_rejects_inconsistent_hands_and_history() -> None:
+    env = LexioEnv()
+    env.reset(3, hands=deal_by_suit())
+    env.step(action_for(env, tile_id(4)))
+    env.step(action_for(env, tile_id(5, 1)))
+    history = env.public_history()
+    cloud, star, moon = env.true_hands()
+    lead, follow = history.moves
+
+    with pytest.raises(ValueError):
+        LexioEnv.from_sample(history, (cloud[:-1], star, moon))
+    with pytest.raises(ValueError):
+        LexioEnv.from_sample(history, ((tile_id(4), *cloud[1:]), star, moon))
+    with pytest.raises(ValueError):
+        LexioEnv.from_sample(replace(history, starting_player=1), (cloud, star, moon))
+    with pytest.raises(ValueError):
+        LexioEnv.from_sample(replace(history, moves=(follow, lead)), (cloud, star, moon))
+
+    # The reconstructed initial deal is unchanged, but the lower tile cannot follow 4.
+    lower = replace(follow, tiles=(tile_id(3, 1),))
+    remaining_star = tuple(tile for tile in star if tile != tile_id(3, 1)) + follow.tiles
+    with pytest.raises(ValueError):
+        LexioEnv.from_sample(replace(history, moves=(lead, lower)), (cloud, remaining_star, moon))
+
+
+def test_clone_can_play_and_reset_without_changing_the_original() -> None:
+    env = LexioEnv()
+    env.reset(3, hands=deal_by_suit())
+    env.step(action_for(env, tile_id(4)))
+    history = env.public_history()
+    hands = env.true_hands()
+    actions = env.legal_actions()
+
+    copy = env.clone()
+    assert copy.current_player == 1
+    assert copy.legal_actions() == actions
+    copy.step(action_for(copy, tile_id(4, 1)))
+    assert copy.current_player == 2
+    assert tile_id(4, 1) not in copy.true_hands()[1]
+    assert len(copy.public_history().moves) == 2
+    copy.reset(4, seed=0)
+    assert copy.public_history().moves == ()
+
+    assert env.current_player == 1
+    assert env.legal_actions() == actions
+    assert env.true_hands() == hands
+    assert env.public_history() == history
+
+
+def test_scenario_sets_up_a_lead_after_every_other_seat_passes() -> None:
+    cloud, star, moon = deal_by_suit()
+    opening = PublicMove(0, ActionKind.SINGLE, (tile_id(4),))
+    floor = PublicMove(1, ActionKind.SINGLE, (tile_id(4, 1),))
+    env = scenario(
+        (
+            tuple(tile for tile in cloud if tile not in opening.tiles),
+            tuple(tile for tile in star if tile not in floor.tiles),
+            moon,
+        ),
+        earlier_moves=(opening,),
+        floor=floor,
+        passes=(2, 0),
+        leading=True,
+    )
+
+    assert env.current_player == 1
+    assert action_for(env, tile_id(3, 1)).kind == ActionKind.SINGLE
+    assert all(action.kind != ActionKind.PASS for action in env.legal_actions())
+
+
+def test_scenario_allows_a_seat_to_rejoin_after_passing() -> None:
+    cloud, star, moon = deal_by_suit()
+    floor = PublicMove(0, ActionKind.SINGLE, (tile_id(4),))
+    env = scenario(
+        (tuple(tile for tile in cloud if tile not in floor.tiles), star, moon),
+        floor=floor,
+        passes=(1,),
+        leading=False,
+    )
+
+    env.step(action_for(env, tile_id(4, 2)))
+    env.step(action_for(env))
+    assert env.current_player == 1
+    env.step(action_for(env, tile_id(4, 3)))
+    assert env.current_player == 2

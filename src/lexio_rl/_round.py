@@ -1,3 +1,6 @@
+from copy import copy
+from typing import Self
+
 from ._tiles import CLOUD_THREE, TWO_TILES, single_rank
 
 MAX_SETTLEMENT_MULTIPLIER = 2 ** len(TWO_TILES)
@@ -8,11 +11,17 @@ class Round:
         self._hands = hands
         self.num_players = len(hands)
         self.score_scale = MAX_SETTLEMENT_MULTIPLIER * (self.num_players - 1) * len(hands[0])
-        self.current_player: int | None = next(
+        self.starting_player = next(
             seat for seat, hand in enumerate(hands) if CLOUD_THREE in hand
         )
+        self.current_player: int | None = self.starting_player
         self.floor: int | None = None
         self.consecutive_passes = 0
+
+    def clone(self) -> Self:
+        other = copy(self)
+        other._hands = tuple(hand.copy() for hand in self._hands)
+        return other
 
     def hand(self, seat: int) -> tuple[int, ...]:
         """Return a read-only snapshot of a seat's hand."""
