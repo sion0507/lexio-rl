@@ -102,6 +102,32 @@ def test_straights_follow_the_deck_specific_sequences_in_rank_order(
     assert straights == [tuple(hand[number] for number in straight) for straight in expected]
 
 
+_THREE_PLAYER_STRAIGHTS = (
+    (3, 4, 5, 6, 7),
+    (4, 5, 6, 7, 8),
+    (5, 6, 7, 8, 9),
+    (1, 6, 7, 8, 9),
+    (2, 3, 4, 5, 6),
+    (1, 2, 3, 4, 5),
+)
+
+
+@pytest.mark.parametrize("floor_index", range(len(_THREE_PLAYER_STRAIGHTS)))
+def test_only_higher_straights_can_follow_each_three_player_straight(floor_index: int) -> None:
+    floor_numbers = _THREE_PLAYER_STRAIGHTS[floor_index]
+    floor = _tiles(floor_numbers, tuple(2 + number % 2 for number in floor_numbers))
+    response = {number: tile_id(number, number % 2) for number in range(1, 10)}
+    env = _with_floor(ActionKind.STRAIGHT, floor, tuple(response.values()))
+
+    # The responder's suits are lower, so a straight with equal numbers also loses.
+    candidates = [
+        tuple(response[number] for number in numbers)
+        for numbers in _THREE_PLAYER_STRAIGHTS
+    ]
+    legal = {action.tiles for action in env.legal_actions() if action.kind == ActionKind.STRAIGHT}
+    assert [tiles for tiles in candidates if tiles in legal] == candidates[floor_index + 1 :]
+
+
 _FIVE_TILE_KINDS = [
     (ActionKind.STRAIGHT, _tiles((1, 2, 3, 4, 5), (0, 0, 1, 0, 1))),
     (ActionKind.FLUSH, _tiles((3, 4, 5, 7, 8), 2)),

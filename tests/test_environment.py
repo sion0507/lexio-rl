@@ -237,6 +237,34 @@ def test_round_stops_on_the_last_tile_and_settles_by_seat() -> None:
         env.step(last)
 
 
+def test_four_player_settlement_matches_the_example_without_twos() -> None:
+    env = LexioEnv()
+    hands = tuple(tuple(tile_id(number, suit) for number in range(1, 14)) for suit in range(4))
+    env.reset(4, hands=hands)
+
+    # Clear all four 2s together. The Sun seat then leads with its 3.
+    for suit in range(4):
+        env.step(action_for(env, tile_id(2, suit)))
+    for _ in range(3):
+        env.step(action_for(env))
+    env.step(action_for(env, tile_id(3, 3)))
+
+    plays_by_number = ((range(4, 7), 4), (range(7, 11), 3), ((11, 12), 2), ((13, 1), 1))
+    for numbers, playing_seats in plays_by_number:
+        for number in numbers:
+            for suit in range(4):
+                tile = tile_id(number, suit) if suit < playing_seats else None
+                assert not env.step(action_for(env, tile)).done
+
+    result = env.step(action_for(env, tile_id(3)))
+    assert result.done
+    remaining = env.true_hands()
+    assert tuple(map(len, remaining)) == (0, 3, 5, 8)
+    assert all(tile not in range(tile_id(2), tile_id(3)) for hand in remaining for tile in hand)
+    assert result.scores == (16, 4, -4, -16)
+    assert result.rewards == pytest.approx((16 / 624, 4 / 624, -4 / 624, -16 / 624))
+
+
 @pytest.mark.parametrize(
     ("held_twos", "scores"),
     [(0, (24, -12, -12)), (2, (60, -84, 24)), (4, (204, -372, 168))],
