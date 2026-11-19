@@ -390,7 +390,8 @@ def test_from_sample_replays_the_floor_and_a_partial_pass_streak() -> None:
     env = LexioEnv()
     env.reset(3, hands=(star, moon, cloud))
     env.step(action_for(env, tile_id(4)))
-    env.step(action_for(env))
+    expected = env.step(action_for(env)).observation
+    assert expected is not None and expected.consecutive_passes == 1
     history = env.public_history()
 
     restored = LexioEnv.from_sample(history, env.true_hands())
@@ -400,6 +401,14 @@ def test_from_sample_replays_the_floor_and_a_partial_pass_streak() -> None:
         (0, ActionKind.PASS, ()),
     ]
     assert restored.current_player == env.current_player == 1
+    actual = restored.observe()
+    assert actual is not None
+    np.testing.assert_equal(vars(actual), vars(expected))
+    actual.hand.fill(0)
+    assert restored.public_history() == history
+    again = restored.observe()
+    assert again is not None
+    np.testing.assert_equal(vars(again), vars(expected))
     assert restored.true_hands() == env.true_hands()
     assert restored.legal_actions() == env.legal_actions()
     assert action_for(restored, tile_id(4, 2)).kind == ActionKind.SINGLE
