@@ -102,7 +102,9 @@ Random 대 Random, Greedy 대 Random을 먼저 평가한 뒤 Smart 후보마다 
 
 각 상대 구성의 CSV, `validation.json`(시도한 임계값·평균·신뢰구간), `smart_trace.json`(고정 분배의 회귀 검사용 행동 기록)을 출력한다. `--num-deals`는 개발용 확인에만 쓸 수 있으며 3,334분배가 아니면 보고서의 `frozen`은 항상 거짓이다. 검증은 GitHub Actions의 `Smart freeze evaluation`에서도 실행할 수 있다. 동결 이후 행동을 바꾸려면 새 결정을 기록하고 영향받는 평가를 다시 실행한다(D-44).
 
-현재 전체 평가의 기본 점검에서 Smart가 미통과하여 **동결되지 않았다**. 원본 CSV·수치·중단 사유와 후속 검토 사항은 [전체 평가 결과](results/spec2-smart-freeze/README.md)를 참고한다. #11에 따라 교차 대전과 후보 탐색은 시작하지 않았으며 Q-11은 유지한다.
+원본 D-44 Smart는 전체 평가의 기본 점검에서 미통과하여 **동결되지 않았다**. 과거 CSV·수치·중단 사유는 [원본 평가 결과](results/spec2-smart-freeze/README.md)에 보존한다. 이후 사용자 요청으로 실험한 개선안 `SmartD-v1`은 개발 분배에서 선택한 뒤 공식·별도 확인 일정에서 성능 기준을 통과했다. [한국어 개선 실험 보고서](results/spec2-smart-improvement/README.md)와 [권고 규칙](results/spec2-smart-improvement/recommended-rules.md)을 참고한다. 기존 `SmartAgent`는 그대로이며, 개선안 채택·동결은 승인 대기라 Q-11을 유지한다.
+
+실험 정책은 `lexio_rl.smart_candidates.ExperimentalSmartAgent("A"/"B"/"C"/"D")`, 원본 비교 이름은 `OriginalSmartAgent()`다. 개발·확인 일정은 `lexio_rl.evaluation.DEVELOPMENT_SCHEDULE`, `CONFIRMATION_SCHEDULE`를 `evaluate(..., schedule=...)`에 명시적으로 넘긴다. 생략하면 공식 평가가 그대로 실행된다. 선택 절차와 실험 재현 경계는 [실험 계획](docs/smart-improvement-protocol.md), 실행 commit·시드·원본 CSV·테스트는 [결과 폴더](results/spec2-smart-improvement/)에 있다. 공식 최종 평가는 선택 후 한 번 수행했으며 점수를 보고 재튜닝하지 않았다.
 
 ## 문서 작성 규칙
 
