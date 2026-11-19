@@ -1,0 +1,241 @@
+"""합치기: `results/` 아래 모든 실행을 읽어 표와 95% 신뢰구간을 만든다 (05-experiments.md 8절 흐름 5번, D-11).
+
+누가 어느 컴퓨터에서 돌렸든 결과 형식만 같으면 합쳐진다.
+
+만드는 파일 (기본 위치 runs/aggregate/, git에 안 올라감. 필요하면 --out으로 바꿈)
+| 파일 | 내용 |
+| --- | --- |
+| per_run.csv | 실행 × 평가 상대마다 한 줄: 최종 평가 점수, 승률, 학습 시간 등 |
+| summary.csv | 실험 × 설정 × 평가 상대마다 한 줄: 시드 평균과 95% 신뢰구간 |
+| curves.csv | 학습 곡선을 시드끼리 평균낸 것 (라운드 수 × 상대) |
+| summary.md | summary.csv를 사람이 읽기 쉬운 표로 |
+
+신뢰구간 계산 (D-29: 학습 시드는 독립 표본)
+- 시드마다 최종 평가의 평균 점수를 하나씩 얻는다: x_1, ..., x_n
+- 평균 m = (x_1 + ... + x_n) / n, 표본 표준편차 s (n − 1로 나눔)
+- 95% 신뢰구간 = m ± t(0.975, n − 1) × s / √n.  t는 자유도 n − 1의 t분포 값
+  (시드 3개면 t = 4.303, 5개면 2.776. 시드가 적으면 구간이 넓어지는 이유)
+- 시드가 1개면 신뢰구간을 낼 수 없어 빈칸으로 둔다
+
+1단계 비교표, 기본 정책 선정(D-35), 2단계 ablation 표·회수율은 스펙 4·5에서
+이 파일의 함수를 써서 추가한다.
+"""
+
+import csv
+import math
+import sys
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from statistics import mean, stdev
+
+from .paths import RepoPaths
+from .results import META_FILE, read_curve, read_eval, read_meta
+
+# t분포의 97.5% 지점 (양쪽 95% 신뢰구간용). 자유도 1~30. SciPy 없이 쓰려고 표로 둔다.
+_T_975 = (
+    12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
+    2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086,
+    2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042,
+)
+
+
+def t_critical(df: int) -> float:
+    """자유도 df인 t분포의 97.5% 지점. 30보다 크면 정규분포 값 1.96에 가깝게 근사."""
+    if df < 1:
+        raise ValueError("자유도는 1 이상이어야 합니다")
+    return _T_975[df - 1] if df <= len(_T_975) else 1.96
+
+
+@dataclass(frozen=True)
+class Interval:
+    n: int
+    mean: float
+    std: float | None            # 표본 표준편차 (n = 1이면 None)
+    half_width: float | None     # 신뢰구간 반폭 (n = 1이면 None)
+
+    @property
+    def low(self) -> float | None:
+        return None if self.half_width is None else self.mean - self.half_width
+
+    @property
+    def high(self) -> float | None:
+        return None if self.half_width is None else self.mean + self.half_width
+
+
+def confidence_interval(values: Sequence[float]) -> Interval:
+    """값 목록(시드별 점수)의 평균과 95% 신뢰구간."""
+    if not values:
+        raise ValueError("값이 하나도 없습니다")
+    n = len(values)
+    if n == 1:
+        return Interval(1, float(values[0]), None, None)
+    s = stdev(values)
+    return Interval(n, mean(values), s, t_critical(n - 1) * s / math.sqrt(n))
+
+
+@dataclass(frozen=True)
+class RunResult:
+    """결과 폴더 하나를 읽은 것."""
+
+    directory: Path
+    meta: dict
+    eval_rows: list[dict[str, str]]
+
+
+def collect_results(results_dir: Path) -> tuple[list[RunResult], list[str]]:
+    """results/ 아래 폴더를 모두 읽는다. 끝나지 않았거나 파일이 빠진 실행은 건너뛰고 이유를 모은다."""
+    found: list[RunResult] = []
+    skipped: list[str] = []
+    if not results_dir.is_dir():
+        return found, [f"{results_dir} 폴더가 없습니다"]
+    for directory in sorted(p for p in results_dir.iterdir() if p.is_dir()):
+        if not (directory / META_FILE).is_file():
+            skipped.append(f"{directory.name}: meta.json 없음")
+            continue
+        meta = read_meta(directory)
+        if meta.get("status") != "finished":
+            skipped.append(f"{directory.name}: 아직 끝나지 않음 (status={meta.get('status')})")
+            continue
+        rows = read_eval(directory)
+        if not rows:
+            skipped.append(f"{directory.name}: eval.csv 없음")
+            continue
+        found.append(RunResult(directory, meta, rows))
+    return found, skipped
+
+
+def _fmt(value: float | None, digits: int = 4) -> str:
+    return "" if value is None else f"{value:.{digits}f}"
+
+
+def per_run_rows(results: Iterable[RunResult]) -> list[dict[str, str]]:
+    rows = []
+    for result in results:
+        meta = result.meta
+        for row in result.eval_rows:
+            rows.append({
+                "run_id": meta["run_id"],
+                "experiment": meta["experiment"],
+                "config": meta["config_name"],
+                "seed": str(meta["seed"]),
+                "owner": meta.get("owner", ""),
+                "opponent": row["opponent"],
+                "rounds": row["rounds"],
+                "mean_score": row["mean_score"],
+                "score_std": row["score_std"],
+                "win_rate": row["win_rate"],
+                "decision_time_seconds": row["decision_time_seconds"],
+                "total_train_seconds": str(meta.get("total_train_seconds", "")),
+                "device": meta.get("device", ""),
+                "git_commit": meta.get("git", {}).get("commit", ""),
+            })
+    return rows
+
+
+def summary_rows(results: Iterable[RunResult]) -> list[dict[str, str]]:
+    """실험 × 설정 × 상대로 묶어 시드 평균과 95% 신뢰구간을 낸다."""
+    groups: dict[tuple[str, str, str], list[tuple[int, float, float]]] = defaultdict(list)
+    for result in results:
+        meta = result.meta
+        for row in result.eval_rows:
+            key = (meta["experiment"], meta["config_name"], row["opponent"])
+            groups[key].append((int(meta["seed"]), float(row["mean_score"]), float(row["win_rate"])))
+
+    rows = []
+    for (experiment, config, opponent), items in sorted(groups.items()):
+        seeds = [seed for seed, _, _ in items]
+        if len(set(seeds)) != len(seeds):
+            print(f"[lexio-exp] 주의: {experiment}/{config}에 같은 시드가 두 번 있습니다: {seeds}", file=sys.stderr)
+        score = confidence_interval([score for _, score, _ in items])
+        win = confidence_interval([win for _, _, win in items])
+        rows.append({
+            "experiment": experiment,
+            "config": config,
+            "opponent": opponent,
+            "n_seeds": str(score.n),
+            "seeds": ";".join(map(str, sorted(seeds))),
+            "mean_score": _fmt(score.mean),
+            "seed_std": _fmt(score.std),
+            "ci95_low": _fmt(score.low),
+            "ci95_high": _fmt(score.high),
+            "ci95_half_width": _fmt(score.half_width),
+            "win_rate": _fmt(win.mean),
+            "win_rate_ci95_half_width": _fmt(win.half_width),
+        })
+    return rows
+
+
+def curve_rows(results: Iterable[RunResult]) -> list[dict[str, str]]:
+    """학습 곡선을 같은 (실험, 설정, 상대, 라운드 수)끼리 시드 평균낸다."""
+    groups: dict[tuple[str, str, str, int], list[float]] = defaultdict(list)
+    for result in results:
+        meta = result.meta
+        for point in read_curve(result.directory):
+            groups[(meta["experiment"], meta["config_name"], point.opponent, point.rounds)].append(point.mean_score)
+    rows = []
+    for (experiment, config, opponent, rounds), scores in sorted(groups.items()):
+        interval = confidence_interval(scores)
+        rows.append({
+            "experiment": experiment, "config": config, "opponent": opponent, "rounds": str(rounds),
+            "n_seeds": str(interval.n), "mean_score": _fmt(interval.mean),
+            "ci95_half_width": _fmt(interval.half_width),
+        })
+    return rows
+
+
+def _write_csv(path: Path, rows: list[dict[str, str]], columns: Sequence[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # 엑셀에서 한글이 안 깨지도록 BOM을 붙인다.
+    with path.open("w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(columns), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def markdown_table(rows: list[dict[str, str]]) -> str:
+    if not rows:
+        return "(합칠 결과가 없습니다)\n"
+    header = "| 실험 | 설정 | 상대 | 시드 수 | 평균 점수 | 95% 신뢰구간 | 승률 |\n| --- | --- | --- | --- | --- | --- | --- |\n"
+    body = ""
+    for row in rows:
+        ci = f"[{row['ci95_low']}, {row['ci95_high']}]" if row["ci95_low"] else "(시드 1개)"
+        body += (
+            f"| {row['experiment']} | {row['config']} | {row['opponent']} | {row['n_seeds']} | "
+            f"{row['mean_score']} | {ci} | {row['win_rate']} |\n"
+        )
+    return header + body
+
+
+PER_RUN_COLUMNS = (
+    "run_id", "experiment", "config", "seed", "owner", "opponent", "rounds", "mean_score", "score_std",
+    "win_rate", "decision_time_seconds", "total_train_seconds", "device", "git_commit",
+)
+SUMMARY_COLUMNS = (
+    "experiment", "config", "opponent", "n_seeds", "seeds", "mean_score", "seed_std",
+    "ci95_low", "ci95_high", "ci95_half_width", "win_rate", "win_rate_ci95_half_width",
+)
+CURVE_SUMMARY_COLUMNS = ("experiment", "config", "opponent", "rounds", "n_seeds", "mean_score", "ci95_half_width")
+
+
+def aggregate(results_dir: Path, out_dir: Path) -> tuple[list[dict[str, str]], list[str]]:
+    """합치기 전체. (요약 표 줄들, 건너뛴 실행 목록)을 돌려준다."""
+    results, skipped = collect_results(results_dir)
+    summary = summary_rows(results)
+    _write_csv(out_dir / "per_run.csv", per_run_rows(results), PER_RUN_COLUMNS)
+    _write_csv(out_dir / "summary.csv", summary, SUMMARY_COLUMNS)
+    _write_csv(out_dir / "curves.csv", curve_rows(results), CURVE_SUMMARY_COLUMNS)
+    (out_dir / "summary.md").write_text(markdown_table(summary), encoding="utf-8")
+    return summary, skipped
+
+
+def main_aggregate(out: str | None) -> int:
+    paths = RepoPaths.discover()
+    out_dir = Path(out) if out else paths.runs / "aggregate"
+    summary, skipped = aggregate(paths.results, out_dir)
+    print(markdown_table(summary))
+    for reason in skipped:
+        print(f"[lexio-exp] 건너뜀: {reason}")
+    print(f"[lexio-exp] 표를 {out_dir}에 썼습니다 (per_run.csv, summary.csv, curves.csv, summary.md)")
+    return 0
