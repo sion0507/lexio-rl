@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from itertools import islice
 
 import numpy as np
 from numpy.typing import NDArray
@@ -35,3 +36,31 @@ def scenario(
         if env.current_player is None or leading == can_pass:
             raise ValueError("The replayed turn does not match the requested lead status")
     return env
+
+
+def leading_scenario(hand: tuple[int, ...], opponent: tuple[int, ...] = ()) -> LexioEnv:
+    """Reach an exact seat-0 hand by legally discarding its other initial singles."""
+    reserved = (tuple(sorted({tile_id(3), *hand})), opponent, ())
+    used = {tile for tiles in reserved for tile in tiles}
+    available = iter(tile for tile in range(36) if tile not in used)
+    initial = tuple((*tiles, *islice(available, 12 - len(tiles))) for tiles in reserved)
+    moves = tuple(
+        move for tile in initial[0] if tile not in hand
+        for move in (
+            PublicMove(0, ActionKind.SINGLE, (tile,)),
+            PublicMove(1, ActionKind.PASS, ()),
+            PublicMove(2, ActionKind.PASS, ()),
+        )
+    )
+    return scenario((hand, initial[1], initial[2]), earlier_moves=moves, leading=True)
+
+
+def following_single_scenario(hand: tuple[int, ...], floor_tile: int) -> LexioEnv:
+    """Reach an exact seat-0 hand facing a higher single after seat 2 passes."""
+    bait = tile_id(3)
+    env = leading_scenario((*hand, bait), (floor_tile,))
+    for tiles in ((bait,), (floor_tile,), ()):
+        env.step(next(action for action in env.legal_actions() if action.tiles == tiles))
+    return scenario(
+        env.true_hands(), starting_player=0, earlier_moves=env.public_history().moves, leading=False
+    )
