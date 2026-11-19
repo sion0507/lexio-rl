@@ -100,6 +100,7 @@ results/spec2-smart-improvement/selection.json
 results/spec2-smart-improvement/test-results-development.txt
 results/spec2-smart-improvement/test-results-extension.txt
 results/spec2-smart-improvement/test-results-final-validation.txt
+results/spec2-smart-improvement/test-results-verification.txt
 results/spec2-smart-improvement/test-results.txt
 results/spec2-smart-improvement/tests.xml
 results/spec2-smart-improvement/traces/deal-1510-seat-1-A.json.gz

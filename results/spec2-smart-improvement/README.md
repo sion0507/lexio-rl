@@ -115,6 +115,7 @@ D를 평가한 각 구성에서 공식·확인 일정 모두 -50/-100 이하 손
 - [ABC 개발 실행 44523533278](https://github.com/sion0507/lexio-rl/actions/runs/44523533278): 174개 테스트 통과.
 - [D 추가 실행 44524597138](https://github.com/sion0507/lexio-rl/actions/runs/44524597138): 186개 테스트 통과.
 - [최종 평가 실행 44524850092](https://github.com/sion0507/lexio-rl/actions/runs/44524850092): 실험 전 188개 테스트 통과, 공식·확인 전체 5구성 완주. 코드 지문이 선택 시점과 완전히 일치했다.
+- [최종 산출물 검증 44526231135](https://github.com/sion0507/lexio-rl/actions/runs/44526231135): commit `38ec766`, **197개 테스트가 3.88초에 통과**했다. [검증 로그](test-results-verification.txt)를 보존했다.
 - 최종 산출물 검증에는 전체 CSV의 점수·분배·좌석·중앙값·꼬리 빈도·신뢰구간, 진단 16개 행동열, 선택 시 코드 지문, 승인 경계를 추가했다. 최신 검증 실행은 PR의 체크를 참고한다. 실행 당시 테스트 기록은 `test-results-*.txt`와 `tests.xml`에 있다.
 
 구현 변경은 `src/lexio_rl/evaluation.py`(후방 호환 실험 일정), 새 `smart_candidates.py`, `smart_experiments.py`다. 원본 `agents.py`와 게임 규칙·환경·정산 코드에는 변경이 없다. 테스트 파일은 `test_smart_candidates.py`, `test_smart_experiment_protocol.py`, `test_smart_experiment_traces.py`, `test_smart_experiment_results.py`다. 실험 workflow, 사전 선언·선택 manifest, README·결정 기록·계획 문서와 결과도 추가했다. 이번 요청으로 바뀐 전체 경로는 [changed-files.txt](changed-files.txt)에 있다.

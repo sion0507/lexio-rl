@@ -38,6 +38,12 @@
       "id": "44524850092",
       "commit": "8d192773dab9f6fffb0f060eff1b3718897f99ea",
       "tests": 188
+    },
+    "verification": {
+      "id": "44526231135",
+      "commit": "38ec766",
+      "tests": 197,
+      "seconds": 3.88
     }
   },
   "policy_configurations": {
