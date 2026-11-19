@@ -71,7 +71,7 @@ print(metrics)
 
 `lexio_rl.agents.Agent`는 `name`과 `select_action(observation, legal_actions, rng)`를 갖는 프로토콜이다. `rng`는 하네스가 주는 `random.Random`이며, 에이전트의 모든 확률적 선택에 이를 사용한다. 에이전트는 관측과 합법 행동만 받고 환경이나 상대 실제 패를 받지 않는다. 합법 행동 밖의 반환값은 `ValueError`로 평가를 중단한다. Random은 패스를 포함해 합법 행동 하나를 균등하게 고른다.
 
-`evaluate`에는 평가 에이전트와 상대의 **생성 함수**를 넘긴다. 인자 없는 클래스나 `lambda: MyPolicy(checkpoint)`처럼 새 인스턴스를 만드는 함수를 쓸 수 있다. 각 라운드의 각 좌석에 독립 인스턴스를 만들므로 라운드 간 정책 상태가 남지 않는다. 생성 함수는 항상 같은 이름을 제공해야 하며, 상대 목록에서 이름은 고유해야 한다. 교차 대전은 두 생성 함수를 바꿔 별도 출력 폴더로 두 번 호출한다(D-51). Greedy·Smart와 Smart 동결은 #10·#11에서 구현한다.
+`evaluate`에는 평가 에이전트와 상대의 **생성 함수**를 넘긴다. 인자 없는 클래스나 `lambda: MyPolicy(checkpoint)`처럼 새 인스턴스를 만드는 함수를 쓸 수 있다. 각 라운드의 각 좌석에 독립 인스턴스를 만들므로 라운드 간 정책 상태가 남지 않는다. 생성 함수는 항상 같은 이름을 제공해야 하며, 상대 목록에서 이름은 고유해야 한다. 교차 대전은 두 생성 함수를 바꿔 별도 출력 폴더로 두 번 호출한다(D-51). Greedy·Smart와 Smart 동결은 아래 절을 참고한다.
 
 평가 분배 ID는 0부터 시작한다. `evaluation_deal(id, num_players)`로 좌석별 고정 손패를 얻는다. `num_deals=N`이면 항상 앞쪽 N개를 사용하고, 각 분배에서 평가 에이전트를 0~N−1번 좌석에 한 번씩 앉힌다(여기서 좌석 수 N은 `num_players`). 패는 이동하지 않으며 구름 3 보유자가 선이 된다. 3·4·5인을 지원한다. 평가 시드 규칙과 학습 시드 예약 범위는 [D-63](docs/decisions.md)에 기록되어 있다.
 
@@ -85,6 +85,22 @@ print(metrics)
 점수는 환경이 반환한 배수 적용 후 정규화 전 점수다. 순위는 점수 내림차순의 공동 순위(1·2·2·4)이며, 1위 비율이 가장 먼저 패를 모두 턴 비율이다(D-58). `score_std`는 전체 평가 라운드 점수의 모집단 표준편차다. `decision_time_seconds`는 **평가 에이전트만**의 결정 시간 합을 그 결정 수로 나눈 초 단위 값이다. 라운드별 `decision_count`와 `decision_time_ns`로 이 값까지 재계산할 수 있다. `summarize_deals`는 단일 상대의 `DealResult` 목록을 집계한다.
 
 행 순서는 상대 목록 순서 → 분배 ID → 평가 좌석 순서다. 재현성을 비교할 때 두 CSV의 시간 열만 제외한다(gzip은 풀어서 비교). gzip 헤더에는 실행 시각과 파일 경로를 넣지 않는다. 테스트는 `uv run --locked pytest tests/test_agents.py tests/test_evaluation.py`로 실행하며, GitHub Actions에서도 Python 3.13 잠금 의존성으로 전체 테스트를 실행한다.
+
+## Greedy·Smart와 Smart 동결 (스펙 2-2·2-3)
+
+`lexio_rl.agents.GreedyAgent`와 `SmartAgent`도 같은 하네스에 생성 함수로 넘긴다. Greedy는 선이면 가장 낮은 싱글, 선이 아니면 가장 낮은 합법 조합을 내고 낼 조합이 없을 때만 패스한다. Smart는 관측의 손패를 기존 규칙 엔진으로 5장 조합 → 트리플 → 페어 → 싱글 순서로 분해하고, 분해한 조합만 사용한다. 5장 조합은 종류가 높은 것부터, 같은 종류는 낮은 서열부터 뽑는다. 서열 동점은 타일 ID 튜플 오름차순으로 정한다. 패를 모두 털 수 있는 행동은 모든 다른 조건보다 우선한다.
+
+Smart는 선이면 1·2가 없는 가장 큰 분해 조합 중 가장 낮은 것을 낸다. 모든 조합에 1·2가 있으면 D-60의 장수·서열·타일 순으로 가장 낮은 것을 낸다. 선이 아니면 바닥을 이기는 가장 낮은 분해 조합을 쓰되, 1·2가 있는 조합은 상대 남은 장수 또는 내 남은 장수 임계값을 만족해야 한다. 임계값은 `SmartAgent(opponent_threshold=3, own_threshold=4)`처럼 지정한다. 빈 상대 슬롯은 임계값 판단에서 제외한다.
+
+동결 검증은 다음 명령으로 별도로 실행한다. 전체 분배를 사용하는 작업이며 실행 체계(스펙 3)와는 독립적이다.
+
+```sh
+uv run --locked python -m lexio_rl.freeze_smart --output-dir results/spec2-smart-freeze
+```
+
+Random 대 Random, Greedy 대 Random을 먼저 평가한 뒤 Smart 후보마다 Smart 대 Random과 두 방향의 Smart·Greedy 교차 대전을 기록한다. 상대별로 3,334분배 × 3자리 = 10,002라운드다. 기본 점검을 통과하지 못하면 즉시 멈춘다. Smart 대 Greedy의 분배별 회전 평균에서 구한 95% 신뢰구간 하한이 양수이면 통과한다. 초기값 `(3, 4)`가 실패하면 이슈 #11의 후보를 상대 임계값 우선 오름차순으로 시도한다. 중복인 초기값은 다시 평가하지 않는다. 모든 후보가 실패하면 동결하지 않고 실패 결과를 남긴다.
+
+각 상대 구성의 CSV, `validation.json`(시도한 임계값·평균·신뢰구간), `smart_trace.json`(고정 분배의 회귀 검사용 행동 기록)을 출력한다. `--num-deals`는 개발용 확인에만 쓸 수 있으며 3,334분배가 아니면 보고서의 `frozen`은 항상 거짓이다. 검증은 GitHub Actions의 `Smart freeze evaluation`에서도 실행할 수 있다. 동결 이후 행동을 바꾸려면 새 결정을 기록하고 영향받는 평가를 다시 실행한다(D-44).
 
 ## 문서 작성 규칙
 

@@ -64,3 +64,14 @@ def following_single_scenario(hand: tuple[int, ...], floor_tile: int) -> LexioEn
     return scenario(
         env.true_hands(), starting_player=0, earlier_moves=env.public_history().moves, leading=False
     )
+
+
+def following_combination_scenario(kind, floor, response) -> LexioEnv:
+    reserved = (tuple(sorted({tile_id(3), *floor})), tuple(response), ())
+    used = {tile for tiles in reserved for tile in tiles}
+    available = iter(tile for tile in range(36) if tile not in used)
+    lead, *others = tuple((*tiles, *islice(available, 12 - len(tiles))) for tiles in reserved)
+    return scenario(
+        (tuple(tile for tile in lead if tile not in floor), *others),
+        floor=PublicMove(0, kind, tuple(sorted(floor))), leading=False,
+    )
