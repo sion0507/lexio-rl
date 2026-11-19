@@ -8,7 +8,7 @@
 | run_id | `S1-PPO-T3-s2` | 실행 ID. 폴더 이름으로도 쓰므로 영문·숫자·`-`·`_`·`.`만 허용 |
 | experiment | `S1-PPO` | 실험 이름. 같은 실험·설정의 여러 시드를 합칠 때 묶는 기준 |
 | config | `s1-ppo-t3` | 설정 파일 이름. `configs/<config>.toml`을 읽음 |
-| seed | `2` | 학습 시드. D-62에 따라 0 이상 2**64 미만 정수만 |
+| seed | `2` | 학습 시드. 평가 하네스 시드 규칙(#9)에 따라 0 이상 2**64 미만 정수만 |
 | owner | `이영경` | 담당자. 시작 전에 적고 커밋해서 두 사람이 같은 실행을 돌리지 않게 함 |
 | status | `대기` | `대기` / `실행 중` / `완료` |
 | depends_on | `S1-best-s1;S2-Oracle-s1` | 먼저 끝나야 하는 실행 ID. 여러 개면 `;`로 구분. 없으면 빈칸 |
@@ -31,7 +31,7 @@ STATUS_RUNNING = "실행 중"
 STATUS_DONE = "완료"
 STATUSES = (STATUS_WAITING, STATUS_RUNNING, STATUS_DONE)
 
-# D-62: 학습 시드는 0 <= seed < 2**64. 그보다 큰 범위는 평가 분배 전용이라 학습에 쓰면 안 됨.
+# 평가 하네스 시드 규칙(#9): 학습 시드는 0 <= seed < 2**64. 그보다 큰 범위는 평가 분배 전용이라 학습에 쓰면 안 됨.
 TRAINING_SEED_LIMIT = 1 << 64
 
 _RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -78,7 +78,7 @@ def validate_run_id(run_id: str) -> str:
 
 def validate_seed(seed: int) -> int:
     if not 0 <= seed < TRAINING_SEED_LIMIT:
-        raise RunListError(f"학습 시드는 0 이상 2**64 미만이어야 합니다 (D-62): {seed}")
+        raise RunListError(f"학습 시드는 0 이상 2**64 미만이어야 합니다 (평가 하네스 시드 규칙 #9): {seed}")
     return seed
 
 

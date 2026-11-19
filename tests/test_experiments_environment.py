@@ -27,7 +27,7 @@ def test_device_defaults_to_an_available_device_and_rejects_missing_ones(monkeyp
 
 
 def test_seed_everything_makes_global_random_repeatable() -> None:
-    seed_everything(2**64 - 1)   # 가장 큰 학습 시드도 받아야 함 (D-62)
+    seed_everything(2**64 - 1)   # 가장 큰 학습 시드도 받아야 함 (평가 하네스 시드 규칙 #9)
     first = (random.random(), np.random.random())
     seed_everything(2**64 - 1)
     assert (random.random(), np.random.random()) == first

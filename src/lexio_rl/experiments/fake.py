@@ -55,7 +55,7 @@ class FakeTrainer:
         for _ in range(num_rounds):
             if self.crash_after_rounds is not None and self.rounds_trained >= self.crash_after_rounds:
                 raise KeyboardInterrupt("가짜 학습기: 중간에 멈춘 상황을 흉내 냄")
-            # 학습 시드 범위(2**64 미만) 안에서 라운드 분배 시드를 뽑는다 (D-62)
+            # 학습 시드 범위(2**64 미만) 안에서 라운드 분배 시드를 뽑는다 (평가 하네스 시드 규칙 #9)
             env.reset(self.context.num_players, seed=self.rng.getrandbits(64))
             while True:
                 total_steps += 1
