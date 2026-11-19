@@ -102,6 +102,8 @@ Random 대 Random, Greedy 대 Random을 먼저 평가한 뒤 Smart 후보마다 
 
 각 상대 구성의 CSV, `validation.json`(시도한 임계값·평균·신뢰구간), `smart_trace.json`(고정 분배의 회귀 검사용 행동 기록)을 출력한다. `--num-deals`는 개발용 확인에만 쓸 수 있으며 3,334분배가 아니면 보고서의 `frozen`은 항상 거짓이다. 검증은 GitHub Actions의 `Smart freeze evaluation`에서도 실행할 수 있다. 동결 이후 행동을 바꾸려면 새 결정을 기록하고 영향받는 평가를 다시 실행한다(D-44).
 
+현재 전체 평가의 기본 점검에서 Smart가 미통과하여 **동결되지 않았다**. 원본 CSV·수치·중단 사유와 후속 검토 사항은 [전체 평가 결과](results/spec2-smart-freeze/README.md)를 참고한다. #11에 따라 교차 대전과 후보 탐색은 시작하지 않았으며 Q-11은 유지한다.
+
 ## 문서 작성 규칙
 
 - 결정이 생기면 `docs/decisions.md`에 번호(D-xx)를 붙여 기록하고, 관련 스펙 문서에서 그 번호를 참조한다

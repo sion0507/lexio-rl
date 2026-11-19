@@ -10,7 +10,7 @@ from lexio_scenarios import following_combination_scenario, leading_scenario, ti
 @pytest.mark.parametrize("kind,floor,response", [
     (ActionKind.PAIR, (t(1), t(1, 1)), (t(2), t(2, 1))),
     (ActionKind.TRIPLE, (t(1), t(1, 1), t(1, 2)), (t(2), t(2, 1), t(2, 2))),
-    (ActionKind.STRAIGHT_FLUSH, tuple(t(n) for n in range(3, 8)), tuple(t(n, 1) for n in range(4, 9))),
+    (ActionKind.STRAIGHT_FLUSH, tuple(t(n) for n in range(3, 8)), tuple(t(n, 1) for n in range(3, 8))),
 ])
 def test_greedy_responds_with_lowest_winning_combination(kind, floor, response):
     env = following_combination_scenario(kind, floor, response)

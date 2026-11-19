@@ -1,0 +1,16 @@
+{
+  "num_deals": 3334,
+  "rounds_per_matchup": 10002,
+  "ci_method": "deal rotation means; mean +/- 1.959963984540054 * sample_sd / sqrt(deals)",
+  "frozen": false,
+  "attempts": [
+    {
+      "opponent_threshold": 3,
+      "own_threshold": 4,
+      "smart_random_mean": -13.53019396120776
+    }
+  ],
+  "random_mean": -0.08258348330333934,
+  "greedy_random_mean": 4.2003599280143975,
+  "failure": "Smart did not beat the Random baseline; stop and investigate"
+}
