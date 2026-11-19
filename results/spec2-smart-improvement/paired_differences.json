@@ -94,5 +94,37 @@
     "mean": 0.155,
     "ci_low": -0.153604198167795,
     "ci_high": 0.46360419816779497
+  },
+  {
+    "policy": "D",
+    "opponent": "Random",
+    "reference": "Original",
+    "mean": 21.290333333333333,
+    "ci_low": 20.13491908856804,
+    "ci_high": 22.445747578098626
+  },
+  {
+    "policy": "D",
+    "opponent": "Random",
+    "reference": "Greedy",
+    "mean": 5.109,
+    "ci_low": 4.713990863933508,
+    "ci_high": 5.504009136066492
+  },
+  {
+    "policy": "D",
+    "opponent": "Greedy",
+    "reference": "Original",
+    "mean": 32.038333333333334,
+    "ci_low": 30.72664196858471,
+    "ci_high": 33.35002469808196
+  },
+  {
+    "policy": "D",
+    "opponent": "Greedy",
+    "reference": "Greedy",
+    "mean": 3.8943333333333334,
+    "ci_low": 3.563002331096457,
+    "ci_high": 4.22566433557021
   }
 ]
