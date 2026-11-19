@@ -1,0 +1,10 @@
+{
+  "candidate": "D",
+  "version": "SmartD-v1",
+  "development_schedule": "development-v1",
+  "deals": 1000,
+  "preregistered_before_D_evaluation": true,
+  "reason": "ABC development selection failed; test weakest legal fallback before the emergency threshold",
+  "official_evaluation_used_for_selection": false,
+  "additional_candidates_allowed_after_this": 0
+}

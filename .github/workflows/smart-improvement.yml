@@ -8,6 +8,7 @@ on:
       - 'src/lexio_rl/smart_experiments.py'
       - '.github/workflows/smart-improvement.yml'
       - 'experiments/smart-selected.json'
+      - 'experiments/smart-extension.json'
 
 permissions:
   contents: read
@@ -31,6 +32,8 @@ jobs:
         run: |
           if test -f experiments/smart-selected.json; then
             uv run --locked python -m lexio_rl.smart_experiments --phase final
+          elif test -f experiments/smart-extension.json; then
+            uv run --locked python -m lexio_rl.smart_experiments --phase extension
           else
             uv run --locked python -m lexio_rl.smart_experiments --phase development
           fi

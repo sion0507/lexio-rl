@@ -28,15 +28,16 @@ class ExperimentalSmartAgent:
     response even if it breaks decomposition.
     B: within the original decomposition, spend a 2 when weighted exposure
     is >=24 and the original choice removes <25%, or an opponent is urgent.
-    C: combine both. Risk choices must halve exposure; spend the fewest 2s,
+    C: combine both. D: C plus a weakest-response fallback on every original
+    pass with a legal play. Risk choices must halve exposure; spend the fewest 2s,
     then play the largest group, lowest rank, ascending tile IDs.
     """
 
     variant: str
 
     def __post_init__(self) -> None:
-        if self.variant not in ("A", "B", "C"):
-            raise ValueError("variant must be A, B, or C")
+        if self.variant not in ("A", "B", "C", "D"):
+            raise ValueError("variant must be A, B, C, or D")
 
     @property
     def name(self) -> str:
@@ -54,11 +55,13 @@ class ExperimentalSmartAgent:
             remaining <= 3 for remaining, active
             in zip(observation.opponent_remaining_counts, observation.opponent_mask) if active
         )
-        emergency = urgent and self.variant in ("A", "C")
+        emergency = (urgent and self.variant in ("A", "C", "D")) or (
+            self.variant == "D" and original.kind == ActionKind.PASS and bool(plays)
+        )
         choice = original
         if emergency and not observation.is_leading and plays:
             choice = min(plays, key=_lowest)
-        if self.variant in ("B", "C") and two_count(hand):
+        if self.variant in ("B", "C", "D") and two_count(hand):
             groups = _decompose(observation)
             pool = plays if emergency else [action for action in plays if (action.kind, action.tiles) in groups]
             exposure = weighted_count(hand)

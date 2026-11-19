@@ -50,7 +50,7 @@ def test_b_preserves_pair_even_in_emergency():
     assert ExperimentalSmartAgent("B").select_action(observation, env.legal_actions(), Random()).kind == ActionKind.PASS
 
 
-@pytest.mark.parametrize("variant", ["B", "C"])
+@pytest.mark.parametrize("variant", ["B", "C", "D"])
 def test_risk_spends_a_two_when_original_small_play_retains_high_exposure(variant):
     # Two 2s form a pair: original leads the ordinary singleton; risk policy sheds the pair.
     env = leading_scenario((t(2), t(2, 1), t(4), t(6, 1), t(8, 2), t(9, 3)))
@@ -69,13 +69,13 @@ def test_risk_preserves_useful_large_ordinary_group():
     assert chosen.tiles == tuple(t(n) for n in range(3, 8))
 
 
-@pytest.mark.parametrize("variant", ["A", "B", "C"])
+@pytest.mark.parametrize("variant", ["A", "B", "C", "D"])
 def test_immediate_finish_precedes_every_experimental_rule(variant):
     env = following_single_scenario((t(2),), t(9, 3))
     assert ExperimentalSmartAgent(variant).select_action(env.observe(), env.legal_actions(), Random()).tiles == (t(2),)
 
 
-@pytest.mark.parametrize("variant", ["A", "B", "C"])
+@pytest.mark.parametrize("variant", ["A", "B", "C", "D"])
 def test_candidate_rounds_are_legal_deterministic_and_order_independent(variant):
     bot = ExperimentalSmartAgent(variant)
     for seed in range(3):
@@ -120,3 +120,11 @@ def test_schedule_prefix_and_policy_names_do_not_change_opponent_streams(tmp_pat
     assert [clean(row) for row in load_rows(tmp_path / "short")] == [
         clean(row) for row in load_rows(tmp_path / "long") if row["deal_id"] == "0"
     ]
+
+
+def test_d_falls_back_before_emergency_without_blindly_using_strongest():
+    env = following_single_scenario((t(5), t(5, 1), t(4)), t(4, 3))
+    observation = observed_with_counts(env, [4, 10])
+    legal = env.legal_actions()
+    assert ExperimentalSmartAgent("C").select_action(observation, legal, Random()).kind == ActionKind.PASS
+    assert ExperimentalSmartAgent("D").select_action(observation, legal, Random()).tiles == (t(5),)

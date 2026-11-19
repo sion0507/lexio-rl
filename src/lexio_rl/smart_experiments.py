@@ -25,15 +25,15 @@ from .smart_candidates import ExperimentalSmartAgent, OriginalSmartAgent, two_co
 
 POLICIES = {
     "Random": RandomAgent, "Greedy": GreedyAgent, "Original": OriginalSmartAgent,
-    **{variant: partial(ExperimentalSmartAgent, variant) for variant in ("A", "B", "C")},
+    **{variant: partial(ExperimentalSmartAgent, variant) for variant in ("A", "B", "C", "D")},
 }
 DEVELOPMENT_DEALS = 1000
 CONFIRMATION_DEALS = 1000
 Z_95 = 1.959963984540054
 SELECTION_RULE = (
-    "Eligible A/B/C: paired improvement over Original lower95>0 against both opponents; "
+    "Eligible A/B/C (plus the one separately declared D extension): paired improvement over Original lower95>0 against both opponents; "
     "mean against Greedy lower95>0; loss<=-100 frequency no higher than Original for either opponent. "
-    "Choose maximal minimum opponent mean, then mean across opponents, then lower worst tail frequency, then A/B/C order. "
+    "Choose maximal minimum opponent mean, then mean across opponents, then lower worst tail frequency, then A/B/C/D order. "
     "No eligible candidate => no selection or official evaluation. No final retuning."
 )
 
@@ -126,7 +126,9 @@ def choose_candidate(comparison: list[dict], differences: list[dict]) -> str | N
     metrics = {(row["policy"], row["opponent"]): row for row in comparison}
     improvements = {(row["policy"], row["opponent"]): row for row in differences if row["reference"] == "Original"}
     eligible = []
-    for policy in ("A", "B", "C"):
+    for policy in ("A", "B", "C", "D"):
+        if (policy, "Random") not in metrics:
+            continue
         if all(
             improvements[policy, opponent]["ci_low"] > 0
             and metrics[policy, opponent]["loss_le_100"] <= metrics["Original", opponent]["loss_le_100"]
@@ -146,13 +148,14 @@ def action_record(action) -> dict:
     return {"kind": action.kind.name, "tiles": list(action.tiles), "rank_key": list(action.rank_key)}
 
 
-def failure_trace(policy: str, deal_id: int, evaluated_seat: int) -> dict:
+def failure_trace(policy: str, deal_id: int, evaluated_seat: int, *, schedule=None, opponent_factory=RandomAgent) -> dict:
     """Hidden hands are recorded by the diagnostic logger, never supplied to policies."""
-    hands = evaluation_deal(deal_id)
+    hands = evaluation_deal(deal_id) if schedule is None else schedule.deal(deal_id)
     env = LexioEnv()
     observation = env.reset(3, hands=hands)
-    bots = [POLICIES[policy]() if seat == evaluated_seat else RandomAgent() for seat in range(3)]
-    streams = [agent_rng(deal_id, evaluated_seat, seat) for seat in range(3)]
+    bots = [POLICIES[policy]() if seat == evaluated_seat else opponent_factory() for seat in range(3)]
+    make_rng = agent_rng if schedule is None else schedule.rng
+    streams = [make_rng(deal_id, evaluated_seat, seat) for seat in range(3)]
     turns = []
     while True:
         seat = observation.seat
@@ -214,11 +217,11 @@ def development(root: Path) -> dict:
                 historical = Path("results/spec2-smart-freeze/opponent-3-own-4/smart-v-random")
                 expected = next(row for row in load_rows(historical) if int(row["deal_id"]) == deal_id and int(row["seat"]) == seat)
                 assert trace["evaluated_score"] == int(expected["score"])
-    for policy in POLICIES:
+    for policy in ("Random", "Greedy", "Original", "A", "B", "C"):
         for opponent in ("Random", "Greedy"):
             run_match(root, "sanity", policy, opponent, 12, DEVELOPMENT_SCHEDULE)
     rows = []
-    for policy in POLICIES:
+    for policy in ("Random", "Greedy", "Original", "A", "B", "C"):
         for opponent in ("Random", "Greedy"):
             rows.append(run_match(root, "development", policy, opponent, DEVELOPMENT_DEALS, DEVELOPMENT_SCHEDULE))
             write_comparison(root, rows)
@@ -236,12 +239,54 @@ def development(root: Path) -> dict:
     return selection
 
 
+def extension(root: Path) -> dict:
+    """One authorized additional ablation, after the ABC gate failed; no official data selection."""
+    previous = json.loads((root / "selection.json").read_text(encoding="utf-8"))
+    if previous["selected"] is not None or (root / "official").exists():
+        raise ValueError("Extension requires a failed development selection before final evaluation")
+    if (root / "selection_initial.json").exists():
+        raise FileExistsError("The single additional candidate has already been attempted")
+    save_json(root / "selection_initial.json", previous)
+    metadata = {**provenance(), "phase": "development-extension", "development_deals": DEVELOPMENT_DEALS,
+                "selection_rule": SELECTION_RULE, "reason": "ABC passed improved-score/tail gates but none established Greedy superiority. D addresses passing with legal responses before the emergency threshold.",
+                "additional_candidate": {"name": "SmartD-v1", "rule": "C plus weakest legal fallback whenever Original would pass, even before emergency"}}
+    save_json(root / "extension_experiments.json", metadata)
+    rows = []
+    for policy in ("Random", "Greedy", "Original", "A", "B", "C"):
+        for opponent in ("Random", "Greedy"):
+            rows.append(summarize(root / "development" / f"{policy}-v-{opponent}", "development", policy, opponent))
+    for deal, seat in ((1510, 1), (3275, 2)):
+        save_json(root / "traces" / f"deal-{deal}-seat-{seat}-D.json", failure_trace("D", deal, seat))
+    # Inspect C's three worst development rows; these do not enter selection separately.
+    worst = sorted(load_rows(root / "development" / "C-v-Greedy"), key=lambda row: int(row["score"]))[:3]
+    for row in worst:
+        for policy in ("C", "D"):
+            deal, seat = int(row["deal_id"]), int(row["seat"])
+            save_json(root / "development_diagnostics" / f"deal-{deal}-seat-{seat}-{policy}.json",
+                      failure_trace(policy, deal, seat, schedule=DEVELOPMENT_SCHEDULE, opponent_factory=GreedyAgent))
+    for opponent in ("Random", "Greedy"):
+        run_match(root, "sanity", "D", opponent, 12, DEVELOPMENT_SCHEDULE)
+        rows.append(run_match(root, "development", "D", opponent, DEVELOPMENT_DEALS, DEVELOPMENT_SCHEDULE))
+    write_comparison(root, rows)
+    differences = json.loads((root / "paired_differences.json").read_text(encoding="utf-8"))
+    for opponent in ("Random", "Greedy"):
+        for reference in ("Original", "Greedy"):
+            differences.append({"policy": "D", "opponent": opponent, "reference": reference,
+                **paired(root / "development" / f"D-v-{opponent}", root / "development" / f"{reference}-v-{opponent}")})
+    save_json(root / "paired_differences.json", differences)
+    selected = choose_candidate(rows, differences)
+    selection = {**previous, **metadata, "selected": selected, "official_evaluation_performed": False,
+                 "reason": "Same eligibility and ranking, with one authorized additional candidate" if selected else "No candidate passed development eligibility, including the single extension"}
+    save_json(root / "selection.json", selection)
+    return selection
+
+
 def final_validation(root: Path, selection_path: Path) -> dict:
     selection = json.loads(selection_path.read_text(encoding="utf-8"))
     if selection["source_fingerprint"] != source_fingerprint():
         raise ValueError("Policy/evaluation sources changed after selection; final evaluation refused")
     selected = selection["selected"]
-    if selected not in ("A", "B", "C"):
+    if selected not in ("A", "B", "C", "D"):
         raise ValueError("No selected candidate; final evaluation refused")
     if (root / "final_validation.json").exists() or (root / "official").exists():
         raise FileExistsError("Final evaluation already started; no repeated official evaluation")
@@ -272,12 +317,17 @@ def final_validation(root: Path, selection_path: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--phase", choices=("development", "final"), required=True)
+    parser.add_argument("--phase", choices=("development", "extension", "final"), required=True)
     parser.add_argument("--output-dir", type=Path, default=Path("results/spec2-smart-improvement"))
     parser.add_argument("--selection", type=Path, default=Path("experiments/smart-selected.json"))
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    result = development(args.output_dir) if args.phase == "development" else final_validation(args.output_dir, args.selection)
+    if args.phase == "development":
+        result = development(args.output_dir)
+    elif args.phase == "extension":
+        result = extension(args.output_dir)
+    else:
+        result = final_validation(args.output_dir, args.selection)
     print(json.dumps(result, indent=2, ensure_ascii=False), flush=True)
 
 
