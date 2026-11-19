@@ -1,0 +1,32 @@
+name: MC Q integration validation
+
+on:
+  push:
+    branches: [24-mc-q-training]
+  pull_request:
+    branches: [spec3-experiment-runner]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mcq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the repository's locked dependencies
+        run: uv sync --locked
+      - name: Install CPU PyTorch for this smoke run (not a substitute for locking it)
+        run: uv pip install torch --index https://download.pytorch.org/whl/cpu
+      - name: Verify PyTorch import
+        run: uv run --no-sync python -c "import torch; print('PyTorch', torch.__version__)"
+      - name: Run full repository test suite with PyTorch installed
+        run: uv run --no-sync pytest -q
+      - name: Run real two-round MC Q training through Spec 3 runner
+        run: uv run --no-sync python -m lexio_rl.experiments run S1-MCQ-smoke-s0 --quick --fresh
