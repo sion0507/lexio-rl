@@ -98,9 +98,11 @@ def git_commit(root: Path) -> dict[str, Any]:
 
 
 def system_info() -> dict[str, str]:
-    """OS·Python 버전 (meta.json용)."""
+    """OS·Python 버전 (meta.json용).
+
+    컴퓨터 이름(호스트 이름)은 개인 정보일 수 있고 git에 올라가므로 넣지 않는다.
+    """
     return {
         "os": platform.platform(),
         "python": sys.version.split()[0],
-        "machine": platform.node(),
     }

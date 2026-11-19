@@ -35,7 +35,7 @@ def test_seed_everything_makes_global_random_repeatable() -> None:
 
 def test_environment_info_never_fails(tmp_path: Path) -> None:
     assert git_commit(tmp_path)["commit"] == "unknown"   # git 저장소가 아니어도 멈추지 않음
-    assert set(system_info()) == {"os", "python", "machine"}
+    assert set(system_info()) == {"os", "python"}
 
 
 def test_checkpoint_commit_replaces_atomically_and_marks_final(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
