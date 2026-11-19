@@ -64,6 +64,48 @@ def agent_rng(deal_id: int, rotation: int, seat: int, num_players: int = 3) -> R
 
 
 @dataclass(frozen=True)
+class ExperimentalSchedule:
+    """Explicit opt-in schedules; the official deals and RNG remain unchanged.
+
+    IDs are unsigned 64-bit. Development and confirmation seed ranges start
+    at 2**512 and 2**768, above official seeds for all unsigned-64-bit IDs.
+    """
+
+    name: str
+
+    def __post_init__(self) -> None:
+        if self.name not in ("development-v1", "confirmation-v1"):
+            raise ValueError("Unknown experimental schedule")
+
+    @property
+    def seed_base(self) -> int:
+        return 1 << (512 if self.name == "development-v1" else 768)
+
+    def seed(self, deal_id: int, num_players: int = 3) -> int:
+        deal_id = _nonnegative(deal_id, "deal_id")
+        if deal_id >= 1 << 64:
+            raise ValueError("Experimental deal IDs must be less than 2**64")
+        return self.seed_base + 3 * deal_id + _players(num_players) - 3
+
+    def deal(self, deal_id: int, num_players: int = 3) -> tuple[tuple[int, ...], ...]:
+        env = LexioEnv()
+        env.reset(num_players, seed=self.seed(deal_id, num_players))
+        return env.true_hands()
+
+    def rng(self, deal_id: int, rotation: int, seat: int, num_players: int = 3) -> Random:
+        self.seed(deal_id, num_players)
+        rotation, seat = _nonnegative(rotation, "rotation"), _nonnegative(seat, "seat")
+        if rotation >= num_players or seat >= num_players:
+            raise ValueError("rotation and seat must be less than num_players")
+        key = f"lexio-rl/experiment/{self.name}/agent/{num_players}/{deal_id}/{rotation}/{seat}"
+        return Random(self.seed_base + int.from_bytes(sha256(key.encode("ascii")).digest(), "big"))
+
+
+DEVELOPMENT_SCHEDULE = ExperimentalSchedule("development-v1")
+CONFIRMATION_SCHEDULE = ExperimentalSchedule("confirmation-v1")
+
+
+@dataclass(frozen=True)
 class DealResult:
     deal_id: int
     seat: int
@@ -111,12 +153,13 @@ def _name(agent: Agent) -> str:
 
 
 def _matchup(
-    agent_factory: AgentFactory, opponent_factory: AgentFactory, num_players: int, num_deals: int
+    agent_factory: AgentFactory, opponent_factory: AgentFactory, num_players: int, num_deals: int,
+    schedule: ExperimentalSchedule | None = None,
 ) -> list[DealResult]:
     rows = []
     names = None
     for deal_id in range(num_deals):
-        hands = evaluation_deal(deal_id, num_players)
+        hands = evaluation_deal(deal_id, num_players) if schedule is None else schedule.deal(deal_id, num_players)
         for rotation in range(num_players):
             # Fresh instances prevent policy state leaking between rounds or seats.
             agents = [
@@ -132,7 +175,8 @@ def _matchup(
             if names is not None and names != (agent_name, opponent_name):
                 raise ValueError("Agent factory names must be stable across rounds")
             names = (agent_name, opponent_name)
-            streams = [agent_rng(deal_id, rotation, seat, num_players) for seat in range(num_players)]
+            make_rng = agent_rng if schedule is None else schedule.rng
+            streams = [make_rng(deal_id, rotation, seat, num_players) for seat in range(num_players)]
             env = LexioEnv()
             observation = env.reset(num_players, hands=hands)
             decision_count = decision_time_ns = 0
@@ -181,6 +225,7 @@ def evaluate(
     *,
     num_players: int = 3,
     num_deals: int = DEFAULT_NUM_DEALS,
+    schedule: ExperimentalSchedule | None = None,
 ) -> tuple[EvaluationMetrics, ...]:
     """Evaluate the prefix of fixed deals against each opponent in supplied order.
 
@@ -196,7 +241,7 @@ def evaluate(
     metrics = []
     opponent_names: set[str] = set()
     for opponent_factory in opponent_factories:
-        matchup = _matchup(agent_factory, opponent_factory, num_players, num_deals)
+        matchup = _matchup(agent_factory, opponent_factory, num_players, num_deals, schedule)
         summary = summarize_deals(matchup)
         if summary.opponent in opponent_names:
             raise ValueError(f"Duplicate opponent name: {summary.opponent!r}")
