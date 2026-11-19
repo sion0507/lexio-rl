@@ -102,6 +102,13 @@ class LexioEnv:
         """Return the zero-based seat to act, or None outside an active round."""
         return self._round.current_player if self._round is not None else None
 
+    def observe(self) -> Observation | None:
+        """Return a fresh observation for the acting seat without advancing the round."""
+        round_state = self._round
+        if round_state is None or round_state.current_player is None:
+            return None
+        return self._observation(round_state, round_state.current_player)
+
     def true_hands(self) -> tuple[tuple[int, ...], ...]:
         """Return the current hands as sorted tile IDs in seat order."""
         round_state = self._require_round()

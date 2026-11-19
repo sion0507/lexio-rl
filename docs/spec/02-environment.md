@@ -56,6 +56,7 @@
 
 - `reset(num_players, seed)` 또는 `reset(num_players, hands=...)` → 첫 플레이어의 관측. `hands`에는 좌석별 초기 패를 넘김
 - `current_player` → 현재 차례의 좌석 번호. 좌석은 0부터 시작 (D-55)
+- `observe()` → 차례를 진행하지 않고 현재 플레이어의 관측을 새로 반환. `clone()`과 `from_sample()` 직후에도 사용할 수 있으며, 시작 전과 종료 후에는 `None`을 반환 (D-62)
 - `legal_actions()` → 현재 플레이어의 합법 행동 목록
 - `step(action)` → 다음 관측, 종료 여부, 좌석별 보상. 종료 시 관측은 `None`이고 좌석별 정산 점수와 정규화 보상을 반환 (D-55)
 - `true_hands()` → 모든 좌석의 현재 패를 좌석 순서대로 반환. 각 손패는 타일 ID 오름차순 튜플 (학습용 정답, 5절)

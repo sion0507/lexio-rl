@@ -23,6 +23,7 @@ def _assert_same_step(actual: StepResult, expected: StepResult) -> None:
 
 def _play_round(players: int, deck_size: int, seed: int) -> tuple[PublicHistory, tuple[int, ...]]:
     env = LexioEnv()
+    assert env.observe() is None
     observation = env.reset(players, seed=seed)
     random_actions = Random(seed)
     deck = list(range(deck_size))
@@ -50,6 +51,9 @@ def _play_round(players: int, deck_size: int, seed: int) -> tuple[PublicHistory,
         if turn % 7 == 1:
             for alternative in (env.clone(), LexioEnv.from_sample(history, hands)):
                 assert alternative.current_player == seat
+                current = alternative.observe()
+                assert current is not None
+                np.testing.assert_equal(vars(current), vars(observation))
                 alternative_actions = alternative.legal_actions()
                 assert alternative_actions == actions
                 for actual, expected in zip(alternative_actions, actions, strict=True):
@@ -70,6 +74,7 @@ def _play_round(players: int, deck_size: int, seed: int) -> tuple[PublicHistory,
             assert sorted(chain.from_iterable((*final_hands, final_plays))) == deck
             assert [index for index, hand in enumerate(final_hands) if not hand] == [seat]
             assert env.current_player is None
+            assert env.observe() is None
             assert env.legal_actions() == ()
             assert result.observation is None
             assert result.scores is not None and len(result.scores) == players
