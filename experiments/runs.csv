@@ -1,0 +1,4 @@
+﻿run_id,experiment,config,seed,owner,status,depends_on,note
+FAKE-smoke-s0,FAKE-smoke,fake-smoke,0,,대기,,실행 체계 확인용 (가짜 학습기)
+FAKE-smoke-s1,FAKE-smoke,fake-smoke,1,,대기,,실행 체계 확인용 (가짜 학습기)
+FAKE-next-s0,FAKE-next,fake-smoke,0,,대기,FAKE-smoke-s0,선행 실행 확인 예시: FAKE-smoke-s0의 체크포인트가 있어야 시작함
