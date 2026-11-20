@@ -1,0 +1,27 @@
+name: Frozen Smart integration
+
+on:
+  push:
+    branches: [main, 9-evaluation-harness]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  frozen-smart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Frozen behavior and existing main compatibility smoke
+        run: uv run --locked pytest tests/test_production_smart_freeze.py tests/test_spec2_main_integration.py tests/test_experiments_*.py
+      - name: Replay official and confirmation evidence without retuning
+        run: uv run --locked python tools/verify_production_smart.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-smart-verification
+          path: runs/smart-freeze-verification.json

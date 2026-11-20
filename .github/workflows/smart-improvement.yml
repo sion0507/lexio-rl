@@ -1,14 +1,8 @@
+# Historical experiment workflow: manual reproduction only; production freeze has its own CI.
 name: Smart improvement experiments
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'src/lexio_rl/smart_candidates.py'
-      - 'src/lexio_rl/smart_experiments.py'
-      - '.github/workflows/smart-improvement.yml'
-      - 'experiments/smart-selected.json'
-      - 'experiments/smart-extension.json'
 
 permissions:
   contents: read

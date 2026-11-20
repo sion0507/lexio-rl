@@ -4,7 +4,8 @@ from random import Random
 import pytest
 
 from lexio_rl import ActionKind
-from lexio_rl.agents import GreedyAgent, RandomAgent, SmartAgent
+from lexio_rl.agents import GreedyAgent, RandomAgent
+from lexio_rl._legacy_agents import SmartAgent
 from lexio_rl.evaluation import evaluate
 from lexio_scenarios import following_single_scenario, leading_scenario, tile_id as t
 

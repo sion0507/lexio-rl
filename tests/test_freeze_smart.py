@@ -8,7 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from lexio_rl import freeze_smart
-from lexio_rl.agents import GreedyAgent, RandomAgent, SmartAgent
+from lexio_rl.agents import GreedyAgent, RandomAgent
+from lexio_rl._legacy_agents import SmartAgent
 
 
 def write_deals(folder, scores):

@@ -9,7 +9,8 @@ from math import sqrt
 from pathlib import Path
 from statistics import mean, stdev
 
-from .agents import GreedyAgent, RandomAgent, SmartAgent
+from .agents import GreedyAgent, RandomAgent
+from ._legacy_agents import SmartAgent
 from .environment import LexioEnv
 from .evaluation import DEFAULT_NUM_DEALS, agent_rng, evaluate, evaluation_deal
 

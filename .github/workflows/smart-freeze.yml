@@ -1,13 +1,8 @@
+# Historical experiment workflow: manual reproduction only; production freeze has its own CI.
 name: Smart freeze evaluation
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'src/lexio_rl/agents.py'
-      - 'src/lexio_rl/freeze_smart.py'
-      - 'tests/test_rule_agents.py'
-      - '.github/workflows/smart-freeze.yml'
 
 permissions:
   contents: read

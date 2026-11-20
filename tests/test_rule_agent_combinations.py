@@ -3,7 +3,8 @@ from random import Random
 import pytest
 
 from lexio_rl import ActionKind
-from lexio_rl.agents import GreedyAgent, SmartAgent
+from lexio_rl.agents import GreedyAgent
+from lexio_rl._legacy_agents import SmartAgent
 from lexio_scenarios import following_combination_scenario, leading_scenario, tile_id as t
 
 

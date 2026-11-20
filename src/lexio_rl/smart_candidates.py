@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from random import Random
 
-from .agents import SmartAgent, _decompose, _lowest
+from ._legacy_agents import SmartAgent, _decompose, _lowest
 from .environment import Action, ActionKind, Observation
 
 

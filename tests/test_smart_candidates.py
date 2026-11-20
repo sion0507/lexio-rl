@@ -4,7 +4,7 @@ from random import Random
 import pytest
 
 from lexio_rl import ActionKind, LexioEnv
-from lexio_rl.agents import SmartAgent
+from lexio_rl._legacy_agents import SmartAgent
 from lexio_rl.evaluation import (
     CONFIRMATION_SCHEDULE, DEVELOPMENT_SCHEDULE, agent_rng, evaluate, evaluation_seed,
 )

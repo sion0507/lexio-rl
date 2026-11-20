@@ -1,0 +1,31 @@
+{
+  "policy": "SmartD-v1",
+  "production_class": "lexio_rl.agents.SmartAgent",
+  "legacy_class": "lexio_rl.agents.LegacySmartAgent",
+  "approved_date": "2026-11-20",
+  "validated_policy_commit": "cc867933982640c3d8770b41888d8813e0ce375e",
+  "historical_evaluation_commit": "8d192773dab9f6fffb0f060eff1b3718897f99ea",
+  "historical_sources": "reference/",
+  "frozen_trajectory_deals": [
+    1510,
+    3275
+  ],
+  "configuration": {
+    "variant": "D",
+    "opponent_threshold": 3,
+    "own_threshold": 4,
+    "weighted_risk_threshold": 24,
+    "minimum_risk_reduction": "one half",
+    "ordinary_reduction_threshold": "one quarter"
+  },
+  "historical_source_fingerprints": {
+    "agents.py": "8846196f690390b321d466b4466bc7d3b9441db3cd278ca67deb74ab774d03dc",
+    "smart_candidates.py": "5d68a312441e76b86813c948be51159fdc2d8b7d4bf124c0e2ab7a6af68c8b68",
+    "evaluation.py": "566bfd6bb216e610d9b443adbd97ce988c39b12cf584c8fb7506e42e65989a9e",
+    "smart_experiments.py": "e69e1c45c679c5118cd60f54ad2ba514e6829d8c2ad291833920147ca6f7c7e4",
+    "_round.py": "eaf6179f8e3d0f67c4b08b68414accb8b8ce2d76e3f2cefba1d019816ef5c42c",
+    "_combinations.py": "108142aa13f0d5f5296134423ecdbe32add352e2e5a38644b55b60b49076bc16",
+    "_tiles.py": "27b117eb29f757a405e554edbc473a36a6ad782d095a2f695efecb8ec89ff98c",
+    "environment.py": "4a03f56672f86029172761f47b0dda8d7d0c32826c50d82785c0628f26574784"
+  }
+}

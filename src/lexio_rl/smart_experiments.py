@@ -15,7 +15,8 @@ from math import sqrt
 from pathlib import Path
 from statistics import mean, median, pstdev, stdev
 
-from .agents import GreedyAgent, RandomAgent, SmartAgent
+from .agents import GreedyAgent, RandomAgent
+from ._legacy_agents import SmartAgent
 from .environment import ActionKind, LexioEnv
 from .evaluation import (
     CONFIRMATION_SCHEDULE, DEVELOPMENT_SCHEDULE, DEFAULT_NUM_DEALS,

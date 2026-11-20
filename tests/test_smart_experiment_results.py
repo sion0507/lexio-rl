@@ -9,6 +9,7 @@ from statistics import mean, median, pstdev, stdev
 import pytest
 
 from lexio_rl.smart_experiments import deal_means, load_rows, source_fingerprint
+from frozen_reference import validated_module
 
 ROOT = Path(__file__).parents[1] / "results" / "spec2-smart-improvement"
 
@@ -60,7 +61,9 @@ def test_selection_source_lock_and_approval_boundary_are_preserved():
     final = json.loads((ROOT / "final_validation.json").read_text(encoding="utf-8"))
     assert initial["selected"] is None
     assert selection["selected"] == final["selected"] == "D"
-    assert selection["source_fingerprint"] == final["source_fingerprint"] == source_fingerprint()
+    # Historical evidence remains bound to its original sources, not the approved refactor.
+    assert selection["source_fingerprint"] == final["source_fingerprint"] == validated_module("smart_experiments").source_fingerprint()
+    assert source_fingerprint() != final["source_fingerprint"]
     assert final["frozen"] is False and final["approval_required"] is True
     assert final["official_not_pristine_holdout"] is True
     assert final["retuned_after_final"] is False
