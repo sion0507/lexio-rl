@@ -1,3 +1,5 @@
+> 역사적 기록 보존: 아래 내용은 승인 전 실험 시점의 기록이다. 2026-11-20 SmartD-v1 공식 채택·동결은 [최종 동결 기록](../../docs/smart-freeze.md)을 따른다. 과거 결과·JSON·소스 지문은 수정하지 않았다.
+
 # Smart 동결 기본 점검: 미통과
 
 - 실행: [GitHub Actions 44501938659](https://github.com/sion0507/lexio-rl/actions/runs/44501938659)

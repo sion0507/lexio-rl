@@ -86,25 +86,27 @@ print(metrics)
 
 행 순서는 상대 목록 순서 → 분배 ID → 평가 좌석 순서다. 재현성을 비교할 때 두 CSV의 시간 열만 제외한다(gzip은 풀어서 비교). gzip 헤더에는 실행 시각과 파일 경로를 넣지 않는다. 테스트는 `uv run --locked pytest tests/test_agents.py tests/test_evaluation.py`로 실행하며, GitHub Actions에서도 Python 3.13 잠금 의존성으로 전체 테스트를 실행한다.
 
-## Greedy·Smart와 Smart 동결 (스펙 2-2·2-3)
+## 공식 Smart: 동결된 SmartD-v1
 
-`lexio_rl.agents.GreedyAgent`와 `SmartAgent`도 같은 하네스에 생성 함수로 넘긴다. Greedy는 선이면 가장 낮은 싱글, 선이 아니면 가장 낮은 합법 조합을 내고 낼 조합이 없을 때만 패스한다. Smart는 관측의 손패를 기존 규칙 엔진으로 5장 조합 → 트리플 → 페어 → 싱글 순서로 분해하고, 분해한 조합만 사용한다. 5장 조합은 종류가 높은 것부터, 같은 종류는 낮은 서열부터 뽑는다. 서열 동점은 타일 ID 튜플 오름차순으로 정한다. 패를 모두 털 수 있는 행동은 모든 다른 조건보다 우선한다.
+```python
+from lexio_rl.agents import SmartAgent, LegacySmartAgent
 
-Smart는 선이면 1·2가 없는 가장 큰 분해 조합 중 가장 낮은 것을 낸다. 모든 조합에 1·2가 있으면 D-60의 장수·서열·타일 순으로 가장 낮은 것을 낸다. 선이 아니면 바닥을 이기는 가장 낮은 분해 조합을 쓰되, 1·2가 있는 조합은 상대 남은 장수 또는 내 남은 장수 임계값을 만족해야 한다. 임계값은 `SmartAgent(opponent_threshold=3, own_threshold=4)`처럼 지정한다. 빈 상대 슬롯은 임계값 판단에서 제외한다.
-
-동결 검증은 다음 명령으로 별도로 실행한다. 전체 분배를 사용하는 작업이며 실행 체계(스펙 3)와는 독립적이다.
-
-```sh
-uv run --locked python -m lexio_rl.freeze_smart --output-dir results/spec2-smart-freeze
+smart = SmartAgent()          # 승인된 SmartD-v1, 결과 이름은 Smart
+legacy = LegacySmartAgent()   # 과거 D-44, 결과 이름은 SmartLegacy-D44
 ```
 
-Random 대 Random, Greedy 대 Random을 먼저 평가한 뒤 Smart 후보마다 Smart 대 Random과 두 방향의 Smart·Greedy 교차 대전을 기록한다. 상대별로 3,334분배 × 3자리 = 10,002라운드다. 기본 점검을 통과하지 못하면 즉시 멈춘다. Smart 대 Greedy의 분배별 회전 평균에서 구한 95% 신뢰구간 하한이 양수이면 통과한다. 초기값 `(3, 4)`가 실패하면 이슈 #11의 후보를 상대 임계값 우선 오름차순으로 시도한다. 중복인 초기값은 다시 평가하지 않는다. 모든 후보가 실패하면 동결하지 않고 실패 결과를 남긴다.
+`SmartAgent()`는 프로젝트 리드가 승인한 **SmartD-v1**을 고정 설정으로 사용한다. 상대가 3장 이하인 비상 상황뿐 아니라 원본이 패스하고 합법 응답이 있는 경우에도 가장 낮은 합법 응답을 허용한다. `2` 보유에 따른 배수 정산 위험을 고려하되 즉시 종료 우선과 큰 일반 조합의 보존을 유지한다. 정책을 재설계하거나 임계값을 재튜닝하지 않았다.
 
-각 상대 구성의 CSV, `validation.json`(시도한 임계값·평균·신뢰구간), `smart_trace.json`(고정 분배의 회귀 검사용 행동 기록)을 출력한다. `--num-deals`는 개발용 확인에만 쓸 수 있으며 3,334분배가 아니면 보고서의 `frozen`은 항상 거짓이다. 검증은 GitHub Actions의 `Smart freeze evaluation`에서도 실행할 수 있다. 동결 이후 행동을 바꾸려면 새 결정을 기록하고 영향받는 평가를 다시 실행한다(D-44).
+- 동결 구현 commit: `c6d47669826b03af8065d9905f5be592354e1820`.
+- 최종 규칙·승인·과거 실험의 추적 관계: [Smart 동결 기록](docs/smart-freeze.md), D-73. D-44는 대체됐고 Q-11은 해결됐다.
+- 정식 상대 이름 `Smart`는 기존 실행 체계의 등록 경로 `lexio_rl.agents:SmartAgent`로 같은 정책을 불러온다. 향후 학습 코드도 위 public API를 사용한다.
+- 과거 원본은 `LegacySmartAgent(opponent_threshold=3, own_threshold=4)`로 별도 재현할 수 있다. 원본 소스는 `_legacy_agents.py`에 바이트 내용 그대로 보존했다. 실험 모듈의 `OriginalSmartAgent`와 A/B/C/D도 원본을 참조한다.
+- [과거 원본 실패](results/spec2-smart-freeze/README.md), [개선 실험 보고서](results/spec2-smart-improvement/README.md), 원본 CSV와 소스 지문은 역사적 기록으로 보존한다. 당시 문서의 승인 대기 상태는 2026-11-19 시점이다.
+- `freeze_smart.py`는 과거 D-44 임계값 실험 재현용이며 공식 Smart를 새로 선택하거나 동결하는 진입점이 아니다. 과거 성능 실험 workflow는 수동 재현용으로만 보존했다.
 
-원본 D-44 Smart는 전체 평가의 기본 점검에서 미통과하여 **동결되지 않았다**. 과거 CSV·수치·중단 사유는 [원본 평가 결과](results/spec2-smart-freeze/README.md)에 보존한다. 이후 사용자 요청으로 실험한 개선안 `SmartD-v1`은 개발 분배에서 선택한 뒤 공식·별도 확인 일정에서 성능 기준을 통과했다. [한국어 개선 실험 보고서](results/spec2-smart-improvement/README.md)와 [권고 규칙](results/spec2-smart-improvement/recommended-rules.md)을 참고한다. 기존 `SmartAgent`는 그대로이며, 개선안 채택·동결은 승인 대기라 Q-11을 유지한다.
+현재 CI는 고정 분배(1510·3275 포함)의 행동열, 검증 당시의 보존 소스와 production의 행동 일치, 기존 main 실행 체계와의 호환성을 검사한다. 공식·확인 CSV의 Smart 관련 39,006라운드도 새 production 클래스로 재생하여 행동·점수·순위·결정 수를 대조한다. 이 검사는 재튜닝이나 새 평가 정의가 아니다. 과거 결과의 `SmartD-v1`와 production의 `Smart`는 이름만 다르며 이름은 RNG 키에 들어가지 않는다.
 
-실험 정책은 `lexio_rl.smart_candidates.ExperimentalSmartAgent("A"/"B"/"C"/"D")`, 원본 비교 이름은 `OriginalSmartAgent()`다. 개발·확인 일정은 `lexio_rl.evaluation.DEVELOPMENT_SCHEDULE`, `CONFIRMATION_SCHEDULE`를 `evaluate(..., schedule=...)`에 명시적으로 넘긴다. 생략하면 공식 평가가 그대로 실행된다. 선택 절차와 실험 재현 경계는 [실험 계획](docs/smart-improvement-protocol.md), 실행 commit·시드·원본 CSV·테스트는 [결과 폴더](results/spec2-smart-improvement/)에 있다. 공식 최종 평가는 선택 후 한 번 수행했으며 점수를 보고 재튜닝하지 않았다.
+개발·확인 일정은 `evaluate(..., schedule=DEVELOPMENT_SCHEDULE)` 또는 `CONFIRMATION_SCHEDULE`처럼 명시적으로 사용한다. 생략하면 기존 공식 일정이 그대로다. 학습 시드·평가 분배·좌석 회전·D-58 정산은 바뀌지 않았다.
 
 ### 실험 실행 체계 (스펙 3)
 
