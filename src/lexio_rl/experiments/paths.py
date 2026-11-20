@@ -15,12 +15,16 @@
 """
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT_ENV = "LEXIO_ROOT"
 # Q-16(체크포인트 공유 위치)이 정해지기 전에는 이 환경 변수로 공유 폴더를 가리킬 수 있다 (D-66).
 CHECKPOINT_ENV = "LEXIO_CHECKPOINT_DIR"
+
+# 실행 ID와 설정 이름처럼 폴더·파일 이름으로 쓰는 이름의 규칙: 영문·숫자로 시작하고 영문·숫자·-·_·.만.
+SAFE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
 def _looks_like_repo_root(path: Path) -> bool:
@@ -52,7 +56,7 @@ class RepoPaths:
     | `experiments/runs.csv` | 올림 | 실행 목록 (누가 무엇을 돌리는지) |
     | `configs/` | 올림 | 설정 파일 (하이퍼파라미터) |
     | `results/<실행 ID>/` | 올림 | 결과 요약 (meta.json, curve.csv, eval.csv ...) |
-    | `runs/<실행 ID>/` | 안 올림 | 상세 로그, 학습 중 평가 파일, 교체된 옛 결과 (D-50, D-54) |
+    | `runs/<실행 ID>/` | 안 올림 | 상세 로그, 학습 중 평가 파일, `--fresh`로 옮긴 옛 결과 (D-50, D-54, D-76) |
     | `runs/quick/` | 안 올림 | 빠른 확인 모드의 결과·로그·체크포인트 (D-65) |
     | `checkpoints/<실행 ID>/` | 안 올림 | 체크포인트. LEXIO_CHECKPOINT_DIR로 바꿀 수 있음 (D-66, Q-16) |
     """
@@ -97,7 +101,11 @@ class RepoPaths:
         if quick:
             return self.quick / "checkpoints"
         override = os.environ.get(CHECKPOINT_ENV)
-        return Path(override) if override else self.root / "checkpoints"
+        return self.resolve_user_path(override) if override else self.root / "checkpoints"
+
+    def replaced_dir(self, run_id: str, *, quick: bool = False) -> Path:
+        """`--fresh`로 옆으로 옮긴 이전 결과를 둘 폴더 (git에 안 올라감)."""
+        return self.quick / "replaced" / run_id if quick else self.runs / run_id / "replaced"
 
     def resolve_user_path(self, text: str) -> Path:
         """명령줄에서 받은 경로를 해석한다. 상대 경로면 저장소 루트 기준."""

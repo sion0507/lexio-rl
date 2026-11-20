@@ -27,7 +27,8 @@ from collections.abc import Sequence
 from .aggregate import main_aggregate
 from .checkpoints import CheckpointStore
 from .paths import RepoPaths
-from .results import read_meta
+from .config import validate_all_configs
+from .results import is_finished, read_meta_if_any
 from .run_list import (
     STATUS_DONE,
     STATUS_RUNNING,
@@ -35,12 +36,11 @@ from .run_list import (
     RunListError,
     RunSpec,
     assign,
-    check_configs_exist,
     find_run,
     load_run_list,
     set_status,
 )
-from .runner import OWNER_ENV, main_run, missing_dependencies
+from .runner import OWNER_ENV, RunRefusedError, main_run, missing_dependencies
 
 # 띄어쓰기 없이·영어로 써도 알아듣게 한다 ("실행 중"은 따옴표가 필요해서 불편하므로).
 STATUS_ALIASES = {
@@ -52,14 +52,13 @@ STATUS_ALIASES = {
 
 def _load(paths: RepoPaths) -> list[RunSpec]:
     runs = load_run_list(paths.run_list)
-    check_configs_exist(runs, paths.configs)
+    validate_all_configs((r.config for r in runs), paths.configs)
     return runs
 
 
 def _has_finished_result(paths: RepoPaths, run_id: str) -> bool:
-    """results/<ID>/meta.json에 완료 시각이 있으면 결과 기준으로 완료다 (목록 상태와 별개로 확인)."""
-    meta_path = paths.result_dir(run_id) / "meta.json"
-    return meta_path.is_file() and bool(read_meta(meta_path.parent).get("finished_at"))
+    """results/<ID>/에 완료된 결과가 있는지 (목록의 상태 칸과 별개로 결과 파일 기준)."""
+    return is_finished(read_meta_if_any(paths.result_dir(run_id)))
 
 
 def _list_runs(owner: str | None, experiment: str | None, status: str | None) -> int:
@@ -176,7 +175,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _set_status(args.run_id, args.status)
         if args.command == "aggregate":
             return main_aggregate(args.out)
-    except (RunListError, FileNotFoundError, KeyError, ValueError) as exc:
+    except (RunRefusedError, RunListError, FileNotFoundError, KeyError, LookupError, ValueError) as exc:
         message = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
         print(f"[lexio-exp] {message}", file=sys.stderr)
         return 2

@@ -77,30 +77,54 @@ def seed_everything(seed: int) -> None:
 GIT_CHECK_EXCLUDES = ("experiments/runs.csv", "results")
 
 
+def _git(root: Path, *args: str) -> str | None:
+    """git 명령을 실행해 표준 출력을 돌려준다. git이 없거나 실패하면 None."""
+    try:
+        completed = subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8",
+            timeout=10, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return completed.stdout
+
+
 def git_state(root: Path) -> dict[str, Any]:
     """지금 코드의 git commit 해시와 커밋 안 한 변경(새로 만들고 git에 안 넣은 파일 포함) 목록을 돌려준다.
 
     결과를 어떤 코드로 만들었는지 나중에 추적하기 위해 meta.json에 남기고,
     정식 실행에서는 커밋 안 한 변경이 있으면 실행을 막는 데 쓴다 (D-76).
-    실행 목록과 results/는 실행기가 실행 중에 직접 바꾸므로 검사에서 뺀다.
+    실행 목록과 results/는 실행기가 실행 중에 직접 바꾸므로 여기서는 뺀다.
+    (실행 목록에서 이 실행의 줄이 커밋된 내용과 같은지는 실행기가 `committed_file`로 따로 확인한다.)
     git이 없거나 저장소가 아니면 commit은 "unknown", dirty_paths는 None이다.
     """
-
-    def run(*args: str) -> str | None:
-        try:
-            completed = subprocess.run(
-                ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8",
-                timeout=10, check=True,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return None
-        return completed.stdout
-
-    commit = run("rev-parse", "HEAD")
+    commit = _git(root, "rev-parse", "HEAD")
     excludes = [f":(exclude){path}" for path in GIT_CHECK_EXCLUDES]
-    status = run("status", "--porcelain", "--untracked-files=normal", "--", ".", *excludes)
-    dirty_paths = None if status is None else [line[3:] for line in status.splitlines() if line.strip()]
-    return {"commit": commit.strip() if commit else "unknown", "dirty_paths": dirty_paths}
+    # -z: 파일 이름을 따옴표·escape 없이 그대로 받는다 (한글·공백 이름이 meta.json에 깨지지 않게).
+    status = _git(root, "status", "--porcelain", "-z", "--untracked-files=normal", "--", ".", *excludes)
+    return {"commit": commit.strip() if commit else "unknown", "dirty_paths": None if status is None else _porcelain_paths(status)}
+
+
+def _porcelain_paths(output: str) -> list[str]:
+    """`git status --porcelain -z` 출력에서 파일 이름만 뽑는다. 이름 바꾸기(R)·복사(C)는 새 이름만 남긴다."""
+    entries = output.split("\0")
+    paths = []
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        index += 1
+        if not entry:
+            continue
+        code, path = entry[:2], entry[3:]
+        if "R" in code or "C" in code:
+            index += 1          # 다음 항목은 옛 이름
+        paths.append(path)
+    return paths
+
+
+def committed_file(root: Path, relative: str) -> str | None:
+    """마지막 커밋(HEAD)에 들어 있는 파일 내용. git이 없거나 커밋에 없으면 None."""
+    return _git(root, "show", f"HEAD:./{relative}")
 
 
 def package_versions() -> dict[str, str]:

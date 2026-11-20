@@ -25,13 +25,14 @@ import os
 import shutil
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from .checkpoints import CheckpointStore
-from .config import ExperimentConfig, load_config
+from .config import ExperimentConfig, load_config, validate_all_configs
 from .environment_info import (
+    committed_file,
     device_description,
     git_state,
     package_versions,
@@ -47,20 +48,22 @@ from .recorder import CsvRecorder
 from .registry import get_trainer_factory
 from .results import (
     CurvePoint,
+    is_finished,
     missing_result_files,
     now_iso,
     read_curve,
-    read_meta,
+    read_meta_if_any,
     write_curve,
     write_meta,
 )
 from .run_list import (
     STATUS_DONE,
     STATUS_RUNNING,
+    RunListError,
     RunSpec,
-    check_configs_exist,
     find_run,
     load_run_list,
+    parse_run_list,
     set_status,
 )
 
@@ -126,6 +129,26 @@ def check_owner(run: RunSpec, *, ignore_owner: bool) -> str:
             "담당을 넘겨받았다면 `assign`으로 바꾸고 커밋하세요. 정말 대신 돌리려면 --ignore-owner."
         )
     return me
+
+
+RUN_LIST_FILE = "experiments/runs.csv"
+
+
+def run_row_is_committed(run: RunSpec, root: Path) -> bool:
+    """실행 목록에서 이 실행의 줄(담당·설정·시드·선행 실행)이 마지막 커밋과 같은지.
+
+    실행 목록 파일은 실행기가 상태 칸을 직접 바꾸므로 커밋 안 한 변경 검사에서 통째로 빠진다.
+    그래서 담당자를 커밋하지 않고 바꿔 담당자 확인을 넘어가는 일을 여기서 막는다 (D-76).
+    상태·메모 칸은 비교하지 않는다.
+    """
+    text = committed_file(root, RUN_LIST_FILE)
+    if text is None:
+        return False
+    try:
+        committed = next((r for r in parse_run_list(text) if r.run_id == run.run_id), None)
+    except RunListError:
+        return False
+    return committed is not None and replace(committed, status="", note="") == replace(run, status="", note="")
 
 
 def check_clean(git: dict[str, Any], *, allow_dirty: bool) -> None:
@@ -246,7 +269,7 @@ def run_experiment(
 
     # 1. 목록·설정 검사
     runs = load_run_list(paths.run_list)
-    check_configs_exist(runs, paths.configs)
+    validate_all_configs((r.config for r in runs), paths.configs)
     run = find_run(runs, run_id)
     config = load_config(paths.configs, run.config, quick=quick)
     official = not quick
@@ -267,10 +290,12 @@ def run_experiment(
     owner_running = ""
     if official:
         owner_running = check_owner(run, ignore_owner=ignore_owner)
+        if git["dirty_paths"] is not None and not run_row_is_committed(run, paths.root):
+            git["dirty_paths"].append(f"{RUN_LIST_FILE} ({run_id} 줄)")
         check_clean(git, allow_dirty=allow_dirty)
 
-    previous_meta = read_meta(result_dir) if (result_dir / "meta.json").is_file() else None
-    previously_finished = bool(previous_meta and previous_meta.get("finished_at"))
+    previous_meta = read_meta_if_any(result_dir)
+    previously_finished = is_finished(previous_meta)
 
     if fresh:
         if official and previously_finished:
@@ -278,7 +303,7 @@ def run_experiment(
                 f"results/{run_id}는 이미 완료된 정식 결과라 --fresh로도 지우지 않습니다. "
                 "정말 다시 돌리려면 그 폴더를 직접 옮기거나 지운 뒤(커밋 기록은 남음) 실행하세요."
             )
-        backup = _set_aside(result_dir, paths.runs / run_id / "replaced" if official else paths.quick / "replaced" / run_id)
+        backup = _set_aside(result_dir, paths.replaced_dir(run_id, quick=quick))
         store.discard(run_id)
         if backup:
             _say(f"{run_id}: 이전 결과를 {backup}로 옮겨 두고 처음부터 시작합니다.")
@@ -416,15 +441,9 @@ def _complete_from_final(
 
 
 def main_run(run_id: str, *, quick: bool, fresh: bool, allow_dirty: bool, ignore_owner: bool) -> int:
-    """명령줄에서 부를 때: 사람이 읽을 오류 메시지만 보여 주고 종료 코드를 돌려준다."""
-    import sys
-
+    """명령줄에서 부를 때. 거부·설정 오류 메시지는 cli.main이 한곳에서 보여 준다."""
     try:
         run_experiment(run_id, quick=quick, fresh=fresh, allow_dirty=allow_dirty, ignore_owner=ignore_owner)
-    except (RunRefusedError, FileNotFoundError, KeyError, LookupError, ValueError) as exc:
-        message = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
-        print(f"[lexio-exp] 실행할 수 없습니다: {message}", file=sys.stderr)
-        return 2
     except KeyboardInterrupt:
-        return 130
+        return 130      # Ctrl+C의 관례적 종료 코드. 같은 명령으로 이어서 돌릴 수 있음
     return 0

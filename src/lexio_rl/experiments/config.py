@@ -31,18 +31,18 @@
     final_deals = 1
 """
 
-import re
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from .paths import SAFE_NAME_PATTERN
 
 # 설정 파일에 쓸 수 있는 키. 여기 없는 키는 오류로 처리한다.
 TOP_KEYS = {"extends", "trainer", "num_players", "total_rounds", "eval_interval", "evaluation", "trainer_options", "quick"}
 EVALUATION_KEYS = {"opponents", "curve_deals", "final_deals"}
 QUICK_KEYS = {"total_rounds", "eval_interval", "curve_deals", "final_deals"}
-
-_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
 class ConfigError(ValueError):
@@ -91,7 +91,7 @@ class ExperimentConfig:
 
 def validate_config_name(name: str) -> str:
     """설정 이름이 configs/ 바로 아래 파일 하나만 가리키는지 확인한다."""
-    if not _NAME_PATTERN.match(name) or ".." in name:
+    if not SAFE_NAME_PATTERN.match(name) or ".." in name:
         raise ConfigError(f"설정 이름 {name!r}는 쓸 수 없습니다. 영문·숫자·-·_·.만 쓰고 폴더 경로는 넣지 마세요.")
     return name
 
@@ -223,3 +223,18 @@ def load_config(configs_dir: Path, name: str, *, quick: bool = False) -> Experim
         return parse_config(name, data, quick=quick, chain=chain)
     except ConfigError as exc:
         raise ConfigError(f"configs/{name}.toml{' (빠른 확인 모드)' if quick else ''}: {exc}") from None
+
+
+def validate_all_configs(config_names: Iterable[str], configs_dir: Path) -> None:
+    """실행 목록이 가리키는 설정 파일을 모두 정식·빠른 확인 두 모드로 읽어 본다 (D-75).
+    하나라도 문제가 있으면 모아서 한 번에 알려 준다. 몇 시간 학습한 뒤에야 다른 설정의 오류를 알게 되는 일을 막는다."""
+    problems = []
+    for name in sorted(set(config_names)):
+        for quick in (False, True):
+            try:
+                load_config(configs_dir, name, quick=quick)
+            except (ConfigError, FileNotFoundError) as exc:
+                problems.append(str(exc))
+                break
+    if problems:
+        raise ConfigError("실행 목록이 가리키는 설정 파일에 문제가 있습니다:\n  - " + "\n  - ".join(problems))

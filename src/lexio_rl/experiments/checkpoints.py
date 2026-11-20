@@ -52,7 +52,8 @@ class CheckpointStore:
         return self._dir(run_id, "final")
 
     def recover(self, run_id: str) -> list[str]:
-        """저장 도중 꺼진 흔적을 정리하고, 무엇을 했는지 설명 목록을 돌려준다."""
+        """저장 도중 꺼진 흔적을 정리하고, 무엇을 했는지 설명 목록을 돌려준다.
+        실행기(`run`)만 부른다. 같은 실행을 두 창에서 동시에 돌리지 않는다는 전제다 (담당자 확인, D-76)."""
         notes = []
         for kind in KINDS:
             target, old, saving = (self._dir(run_id, kind, s) for s in ("", ".old", ".saving"))
@@ -68,12 +69,16 @@ class CheckpointStore:
         return notes
 
     def read_progress(self, run_id: str, kind: str) -> dict[str, Any] | None:
-        """그 종류의 체크포인트가 몇 라운드까지 했는지(progress.json)를 읽는다. 없으면 None."""
-        self.recover(run_id)
-        path = self._dir(run_id, kind) / PROGRESS_FILE
-        if not path.is_file():
-            return None
-        return json.loads(path.read_text(encoding="utf-8"))
+        """그 종류의 체크포인트가 몇 라운드까지 했는지(progress.json)를 읽는다. 없으면 None.
+
+        파일을 바꾸지 않는다 (`list`·`status`도 쓰므로, 다른 창에서 저장 중인 `.saving`을 건드리면 안 됨).
+        바꿔치기 도중 멈춰 `.old`만 남은 경우에는 `recover`가 되돌려 놓을 그 체크포인트를 읽는다.
+        """
+        for directory in (self._dir(run_id, kind), self._dir(run_id, kind, ".old")):
+            path = directory / PROGRESS_FILE
+            if path.is_file():
+                return json.loads(path.read_text(encoding="utf-8"))
+        return None
 
     def has_final(self, run_id: str) -> bool:
         return self.read_progress(run_id, "final") is not None

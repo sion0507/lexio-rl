@@ -31,7 +31,7 @@ from pathlib import Path
 from statistics import mean, stdev
 
 from .paths import RepoPaths
-from .results import CurvePoint, missing_result_files, read_curve, read_meta
+from .results import CurvePoint, is_finished, missing_result_files, read_curve, read_meta
 
 # t분포의 97.5% 지점 (양쪽 95% 신뢰구간용). 자유도 1~30. SciPy 없이 쓰려고 표로 둔다.
 _T_975 = (
@@ -100,9 +100,12 @@ def _check_run_folder(directory: Path) -> tuple[RunResult | None, str | None]:
         return None, f"{directory.name}: 결과 파일 없음 ({', '.join(missing)})"
     meta = read_meta(directory)
     lacking = [key for key in META_REQUIRED_KEYS if not meta.get(key) and meta.get(key) != 0]
-    if meta.get("status") != "finished" or lacking:
+    if not is_finished(meta) or lacking:
         why = f"status={meta.get('status')}" + (f", 빈 항목: {', '.join(lacking)}" if lacking else "")
         return None, f"{directory.name}: 완료되지 않은 실행 ({why})"
+    # 빠른 확인 모드·가짜 평가 결과가 results/에 복사돼 들어와도 정식 결과로 합치지 않는다 (D-65)
+    if meta.get("evaluator") != "harness" or meta.get("config", {}).get("quick"):
+        return None, f"{directory.name}: 정식 실행 결과가 아님 (evaluator={meta.get('evaluator')}, quick={meta.get('config', {}).get('quick')})"
     with (directory / "eval.csv").open(encoding="utf-8", newline="") as file:
         reader = csv.DictReader(file)
         absent = [column for column in EVAL_REQUIRED_COLUMNS if column not in (reader.fieldnames or ())]

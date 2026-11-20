@@ -47,6 +47,17 @@ def read_meta(directory: Path) -> dict[str, Any]:
     return json.loads((directory / META_FILE).read_text(encoding="utf-8"))
 
 
+def read_meta_if_any(directory: Path) -> dict[str, Any] | None:
+    """meta.json이 있으면 읽고, 없으면 None."""
+    return read_meta(directory) if (directory / META_FILE).is_file() else None
+
+
+def is_finished(meta: dict[str, Any] | None) -> bool:
+    """결과가 '완료'인지 판정하는 유일한 기준: 실행기가 끝에 status와 finished_at을 함께 쓴다.
+    list·status 표시, 실행기의 덮어쓰기 방지, 합치기가 모두 이 함수를 쓴다."""
+    return bool(meta) and meta.get("status") == "finished" and bool(meta.get("finished_at"))
+
+
 @dataclass(frozen=True)
 class CurvePoint:
     """학습 곡선의 점 하나: '학습 rounds 라운드 시점에 opponent 상대로 평가한 결과'."""
