@@ -1,0 +1,130 @@
+[
+  {
+    "policy": "A",
+    "opponent": "Random",
+    "reference": "Original",
+    "mean": 17.334,
+    "ci_low": 16.21994522207129,
+    "ci_high": 18.44805477792871
+  },
+  {
+    "policy": "A",
+    "opponent": "Random",
+    "reference": "Greedy",
+    "mean": 1.1526666666666667,
+    "ci_low": 0.747316088063521,
+    "ci_high": 1.5580172452698124
+  },
+  {
+    "policy": "A",
+    "opponent": "Greedy",
+    "reference": "Original",
+    "mean": 23.820666666666668,
+    "ci_low": 22.54679252757555,
+    "ci_high": 25.094540805757784
+  },
+  {
+    "policy": "A",
+    "opponent": "Greedy",
+    "reference": "Greedy",
+    "mean": -4.323333333333333,
+    "ci_low": -4.916953577674824,
+    "ci_high": -3.7297130889918426
+  },
+  {
+    "policy": "B",
+    "opponent": "Random",
+    "reference": "Original",
+    "mean": 10.808333333333334,
+    "ci_low": 9.737759214400667,
+    "ci_high": 11.878907452266
+  },
+  {
+    "policy": "B",
+    "opponent": "Random",
+    "reference": "Greedy",
+    "mean": -5.373,
+    "ci_low": -6.086802678380144,
+    "ci_high": -4.659197321619857
+  },
+  {
+    "policy": "B",
+    "opponent": "Greedy",
+    "reference": "Original",
+    "mean": 3.878,
+    "ci_low": 3.0770661602215483,
+    "ci_high": 4.678933839778452
+  },
+  {
+    "policy": "B",
+    "opponent": "Greedy",
+    "reference": "Greedy",
+    "mean": -24.266,
+    "ci_low": -25.53854033742696,
+    "ci_high": -22.993459662573038
+  },
+  {
+    "policy": "C",
+    "opponent": "Random",
+    "reference": "Original",
+    "mean": 18.52166666666667,
+    "ci_low": 17.386981571012324,
+    "ci_high": 19.656351762321012
+  },
+  {
+    "policy": "C",
+    "opponent": "Random",
+    "reference": "Greedy",
+    "mean": 2.340333333333333,
+    "ci_low": 1.9871439235865713,
+    "ci_high": 2.693522743080095
+  },
+  {
+    "policy": "C",
+    "opponent": "Greedy",
+    "reference": "Original",
+    "mean": 28.299,
+    "ci_low": 27.04184761244864,
+    "ci_high": 29.556152387551357
+  },
+  {
+    "policy": "C",
+    "opponent": "Greedy",
+    "reference": "Greedy",
+    "mean": 0.155,
+    "ci_low": -0.153604198167795,
+    "ci_high": 0.46360419816779497
+  },
+  {
+    "policy": "D",
+    "opponent": "Random",
+    "reference": "Original",
+    "mean": 21.290333333333333,
+    "ci_low": 20.13491908856804,
+    "ci_high": 22.445747578098626
+  },
+  {
+    "policy": "D",
+    "opponent": "Random",
+    "reference": "Greedy",
+    "mean": 5.109,
+    "ci_low": 4.713990863933508,
+    "ci_high": 5.504009136066492
+  },
+  {
+    "policy": "D",
+    "opponent": "Greedy",
+    "reference": "Original",
+    "mean": 32.038333333333334,
+    "ci_low": 30.72664196858471,
+    "ci_high": 33.35002469808196
+  },
+  {
+    "policy": "D",
+    "opponent": "Greedy",
+    "reference": "Greedy",
+    "mean": 3.8943333333333334,
+    "ci_low": 3.563002331096457,
+    "ci_high": 4.22566433557021
+  }
+]

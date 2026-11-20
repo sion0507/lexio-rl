@@ -1,0 +1,7 @@
+Verification run: https://github.com/sion0507/lexio-rl/actions/runs/44526231135
+Verified commit: 38ec766
+Commands: uv sync --locked; uv run --locked pytest
+
+pytest	Run uv run --locked pytest	2026-11-19T12:41:40.4300383Z platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+pytest	Run uv run --locked pytest	2026-11-19T12:41:40.4302312Z collected 197 items
+pytest	Run uv run --locked pytest	2026-11-19T12:41:43.8849217Z ============================= 197 passed in 3.88s ==============================

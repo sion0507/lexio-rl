@@ -1,0 +1,26 @@
+{
+  "commit": "cc867933982640c3d8770b41888d8813e0ce375e",
+  "python": "3.13.18",
+  "platform": "Linux-7.0.0-1019-azure-x86_64-with-glibc2.43",
+  "github_run_id": "44524597138",
+  "source_fingerprint": {
+    "agents.py": "8846196f690390b321d466b4466bc7d3b9441db3cd278ca67deb74ab774d03dc",
+    "smart_candidates.py": "5d68a312441e76b86813c948be51159fdc2d8b7d4bf124c0e2ab7a6af68c8b68",
+    "evaluation.py": "566bfd6bb216e610d9b443adbd97ce988c39b12cf584c8fb7506e42e65989a9e",
+    "smart_experiments.py": "e69e1c45c679c5118cd60f54ad2ba514e6829d8c2ad291833920147ca6f7c7e4",
+    "_round.py": "eaf6179f8e3d0f67c4b08b68414accb8b8ce2d76e3f2cefba1d019816ef5c42c",
+    "_combinations.py": "108142aa13f0d5f5296134423ecdbe32add352e2e5a38644b55b60b49076bc16",
+    "_tiles.py": "27b117eb29f757a405e554edbc473a36a6ad782d095a2f695efecb8ec89ff98c",
+    "environment.py": "4a03f56672f86029172761f47b0dda8d7d0c32826c50d82785c0628f26574784"
+  },
+  "frozen": false,
+  "approval_required": true,
+  "phase": "development-extension",
+  "development_deals": 1000,
+  "selection_rule": "Eligible A/B/C (plus the one separately declared D extension): paired improvement over Original lower95>0 against both opponents; mean against Greedy lower95>0; loss<=-100 frequency no higher than Original for either opponent. Choose maximal minimum opponent mean, then mean across opponents, then lower worst tail frequency, then A/B/C/D order. No eligible candidate => no selection or official evaluation. No final retuning.",
+  "reason": "ABC passed improved-score/tail gates but none established Greedy superiority. D addresses passing with legal responses before the emergency threshold.",
+  "additional_candidate": {
+    "name": "SmartD-v1",
+    "rule": "C plus weakest legal fallback whenever Original would pass, even before emergency"
+  }
+}

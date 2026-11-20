@@ -1,0 +1,135 @@
+{
+  "schema_version": 2,
+  "frozen": false,
+  "approval_required": true,
+  "original_policy_commit": "36fc263",
+  "original_policy_git_blob": "950a40d08da38d0d363fcaae1292bb5f3279f1b6",
+  "official_not_pristine_holdout": true,
+  "schedules": {
+    "training_seed_range": "0 <= seed < 2**64",
+    "official": "base 2**256, 3334 deals; unchanged",
+    "development": "development-v1, base 2**512, 1000 deals",
+    "confirmation": "confirmation-v1, base 2**768, 1000 deals",
+    "deal_seed": "base + 3*deal_id + (num_players-3)",
+    "experimental_rng": "base + int_big_endian(SHA256(ASCII lexio-rl/experiment/{schedule}/agent/{players}/{deal_id}/{rotation}/{seat}))",
+    "id_range": "0 <= experimental deal_id < 2**64",
+    "policy_name_not_in_rng": true
+  },
+  "round_counts": {
+    "sanity": 504,
+    "development": 42000,
+    "official": 50010,
+    "confirmation": 15000,
+    "total_excluding_diagnostics_and_tests": 107514,
+    "diagnostic_trajectories": 16
+  },
+  "runs": {
+    "development": {
+      "id": "44523533278",
+      "commit": "bcbf5cdea02e480bc35957548aa33e6198e5f492",
+      "tests": 174
+    },
+    "extension": {
+      "id": "44524597138",
+      "commit": "cc867933982640c3d8770b41888d8813e0ce375e",
+      "tests": 186
+    },
+    "final_validation": {
+      "id": "44524850092",
+      "commit": "8d192773dab9f6fffb0f060eff1b3718897f99ea",
+      "tests": 188
+    },
+    "verification": {
+      "id": "44526231135",
+      "commit": "38ec766",
+      "tests": 197,
+      "seconds": 3.88
+    }
+  },
+  "policy_configurations": {
+    "Original": "D-44 SmartAgent unchanged; thresholds (3,4); distinct name SmartOriginal-v1",
+    "A": "emergency weakest legal response when active opponent <=3",
+    "B": "decomposition-preserving 2-risk rule: exposure >=24 and original reduces <25%, or opponent <=3; candidate halves exposure",
+    "C": "A+B",
+    "D": "C plus weakest legal fallback whenever Original passes despite a legal play",
+    "risk_tie_break": "fewest 2s spent; most tiles played; rank key; ascending tile IDs",
+    "immediate_finish_priority": true
+  },
+  "selection": {
+    "commit": "cc867933982640c3d8770b41888d8813e0ce375e",
+    "python": "3.13.18",
+    "platform": "Linux-7.0.0-1019-azure-x86_64-with-glibc2.43",
+    "github_run_id": "44524597138",
+    "source_fingerprint": {
+      "agents.py": "8846196f690390b321d466b4466bc7d3b9441db3cd278ca67deb74ab774d03dc",
+      "smart_candidates.py": "5d68a312441e76b86813c948be51159fdc2d8b7d4bf124c0e2ab7a6af68c8b68",
+      "evaluation.py": "566bfd6bb216e610d9b443adbd97ce988c39b12cf584c8fb7506e42e65989a9e",
+      "smart_experiments.py": "e69e1c45c679c5118cd60f54ad2ba514e6829d8c2ad291833920147ca6f7c7e4",
+      "_round.py": "eaf6179f8e3d0f67c4b08b68414accb8b8ce2d76e3f2cefba1d019816ef5c42c",
+      "_combinations.py": "108142aa13f0d5f5296134423ecdbe32add352e2e5a38644b55b60b49076bc16",
+      "_tiles.py": "27b117eb29f757a405e554edbc473a36a6ad782d095a2f695efecb8ec89ff98c",
+      "environment.py": "4a03f56672f86029172761f47b0dda8d7d0c32826c50d82785c0628f26574784"
+    },
+    "frozen": false,
+    "approval_required": true,
+    "phase": "development-extension",
+    "development_deals": 1000,
+    "confirmation_deals": 1000,
+    "official_deals": 3334,
+    "selection_rule": "Eligible A/B/C (plus the one separately declared D extension): paired improvement over Original lower95>0 against both opponents; mean against Greedy lower95>0; loss<=-100 frequency no higher than Original for either opponent. Choose maximal minimum opponent mean, then mean across opponents, then lower worst tail frequency, then A/B/C/D order. No eligible candidate => no selection or official evaluation. No final retuning.",
+    "ci_method": "D-64 normal CI on deal rotation means; exploratory, no multiplicity adjustment",
+    "schedules": {
+      "development": {
+        "name": "development-v1"
+      },
+      "confirmation": {
+        "name": "confirmation-v1"
+      }
+    },
+    "policies": {
+      "Random": {
+        "name": "Random",
+        "configuration": {}
+      },
+      "Greedy": {
+        "name": "Greedy",
+        "configuration": {}
+      },
+      "Original": {
+        "name": "SmartOriginal-v1",
+        "configuration": {
+          "opponent_threshold": 3,
+          "own_threshold": 4
+        }
+      },
+      "A": {
+        "name": "SmartA-v1",
+        "configuration": {
+          "variant": "A"
+        }
+      },
+      "B": {
+        "name": "SmartB-v1",
+        "configuration": {
+          "variant": "B"
+        }
+      },
+      "C": {
+        "name": "SmartC-v1",
+        "configuration": {
+          "variant": "C"
+        }
+      }
+    },
+    "selected": "D",
+    "official_evaluation_performed": false,
+    "reason": "Same eligibility and ranking, with one authorized additional candidate",
+    "additional_candidate": {
+      "name": "SmartD-v1",
+      "rule": "C plus weakest legal fallback whenever Original would pass, even before emergency"
+    }
+  },
+  "official_passed": true,
+  "confirmation_passed": true,
+  "retuned_after_final": false
+}

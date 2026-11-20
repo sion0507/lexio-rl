@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+SmartC-v1,Random,36,3.3333333333333335,6.908127258687569,0.6666666666666666,0.00011743229072681703

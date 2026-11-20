@@ -56,6 +56,58 @@ while True:
 
 실험은 팀원 각자의 컴퓨터에 나눠 돌리고, 결과 요약을 `results/`에 커밋해 합친다 (D-28, 흐름과 결과 형식은 [05-experiments.md](docs/spec/05-experiments.md) 8절).
 
+## 평가 하네스 (스펙 2-1, #9)
+
+```python
+from lexio_rl.agents import RandomAgent
+from lexio_rl.evaluation import evaluate
+
+metrics = evaluate(
+    RandomAgent, [RandomAgent], "runs/random-evaluation",
+    num_players=3, num_deals=10,  # 생략하면 3,334분배 × 3자리
+)
+print(metrics)
+```
+
+`lexio_rl.agents.Agent`는 `name`과 `select_action(observation, legal_actions, rng)`를 갖는 프로토콜이다. `rng`는 하네스가 주는 `random.Random`이며, 에이전트의 모든 확률적 선택에 이를 사용한다. 에이전트는 관측과 합법 행동만 받고 환경이나 상대 실제 패를 받지 않는다. 합법 행동 밖의 반환값은 `ValueError`로 평가를 중단한다. Random은 패스를 포함해 합법 행동 하나를 균등하게 고른다.
+
+`evaluate`에는 평가 에이전트와 상대의 **생성 함수**를 넘긴다. 인자 없는 클래스나 `lambda: MyPolicy(checkpoint)`처럼 새 인스턴스를 만드는 함수를 쓸 수 있다. 각 라운드의 각 좌석에 독립 인스턴스를 만들므로 라운드 간 정책 상태가 남지 않는다. 생성 함수는 항상 같은 이름을 제공해야 하며, 상대 목록에서 이름은 고유해야 한다. 교차 대전은 두 생성 함수를 바꿔 별도 출력 폴더로 두 번 호출한다(D-51). Greedy·Smart와 Smart 동결은 아래 절을 참고한다.
+
+평가 분배 ID는 0부터 시작한다. `evaluation_deal(id, num_players)`로 좌석별 고정 손패를 얻는다. `num_deals=N`이면 항상 앞쪽 N개를 사용하고, 각 분배에서 평가 에이전트를 0~N−1번 좌석에 한 번씩 앉힌다(여기서 좌석 수 N은 `num_players`). 패는 이동하지 않으며 구름 3 보유자가 선이 된다. 3·4·5인을 지원한다. 평가 시드 규칙과 학습 시드 예약 범위는 [D-63](docs/decisions.md)에 기록되어 있다.
+
+출력 폴더에 UTF-8 CSV 두 개를 쓴다. 같은 이름의 기존 파일은 덮어쓴다.
+
+| 파일 | 열 |
+| --- | --- |
+| `eval.csv` | `agent, opponent, rounds, mean_score, score_std, win_rate, decision_time_seconds` |
+| `eval_deals.csv.gz` | `deal_id, seat, agent, opponent, score, rank, decision_count, decision_time_ns` |
+
+점수는 환경이 반환한 배수 적용 후 정규화 전 점수다. 순위는 점수 내림차순의 공동 순위(1·2·2·4)이며, 1위 비율이 가장 먼저 패를 모두 턴 비율이다(D-58). `score_std`는 전체 평가 라운드 점수의 모집단 표준편차다. `decision_time_seconds`는 **평가 에이전트만**의 결정 시간 합을 그 결정 수로 나눈 초 단위 값이다. 라운드별 `decision_count`와 `decision_time_ns`로 이 값까지 재계산할 수 있다. `summarize_deals`는 단일 상대의 `DealResult` 목록을 집계한다.
+
+행 순서는 상대 목록 순서 → 분배 ID → 평가 좌석 순서다. 재현성을 비교할 때 두 CSV의 시간 열만 제외한다(gzip은 풀어서 비교). gzip 헤더에는 실행 시각과 파일 경로를 넣지 않는다. 테스트는 `uv run --locked pytest tests/test_agents.py tests/test_evaluation.py`로 실행하며, GitHub Actions에서도 Python 3.13 잠금 의존성으로 전체 테스트를 실행한다.
+
+## 공식 Smart: 동결된 SmartD-v1
+
+```python
+from lexio_rl.agents import SmartAgent, LegacySmartAgent
+
+smart = SmartAgent()          # 승인된 SmartD-v1, 결과 이름은 Smart
+legacy = LegacySmartAgent()   # 과거 D-44, 결과 이름은 SmartLegacy-D44
+```
+
+`SmartAgent()`는 프로젝트 리드가 승인한 **SmartD-v1**을 고정 설정으로 사용한다. 상대가 3장 이하인 비상 상황뿐 아니라 원본이 패스하고 합법 응답이 있는 경우에도 가장 낮은 합법 응답을 허용한다. `2` 보유에 따른 배수 정산 위험을 고려하되 즉시 종료 우선과 큰 일반 조합의 보존을 유지한다. 정책을 재설계하거나 임계값을 재튜닝하지 않았다.
+
+- 동결 구현 commit: `c6d47669826b03af8065d9905f5be592354e1820`.
+- 최종 규칙·승인·과거 실험의 추적 관계: [Smart 동결 기록](docs/smart-freeze.md), D-73. D-44는 대체됐고 Q-11은 해결됐다.
+- 정식 상대 이름 `Smart`는 기존 실행 체계의 등록 경로 `lexio_rl.agents:SmartAgent`로 같은 정책을 불러온다. 향후 학습 코드도 위 public API를 사용한다.
+- 과거 원본은 `LegacySmartAgent(opponent_threshold=3, own_threshold=4)`로 별도 재현할 수 있다. 원본 소스는 `_legacy_agents.py`에 바이트 내용 그대로 보존했다. 실험 모듈의 `OriginalSmartAgent`와 A/B/C/D도 원본을 참조한다.
+- [과거 원본 실패](results/spec2-smart-freeze/README.md), [개선 실험 보고서](results/spec2-smart-improvement/README.md), 원본 CSV와 소스 지문은 역사적 기록으로 보존한다. 당시 문서의 승인 대기 상태는 2026-11-19 시점이다.
+- `freeze_smart.py`는 과거 D-44 임계값 실험 재현용이며 공식 Smart를 새로 선택하거나 동결하는 진입점이 아니다. 과거 성능 실험 workflow는 수동 재현용으로만 보존했다.
+
+현재 CI는 고정 분배(1510·3275 포함)의 행동열, 검증 당시의 보존 소스와 production의 행동 일치, 기존 main 실행 체계와의 호환성을 검사한다. 공식·확인 CSV의 Smart 관련 39,006라운드도 새 production 클래스로 재생하여 행동·점수·순위·결정 수를 대조한다. 이 검사는 재튜닝이나 새 평가 정의가 아니다. 과거 결과의 `SmartD-v1`와 production의 `Smart`는 이름만 다르며 이름은 RNG 키에 들어가지 않는다.
+
+개발·확인 일정은 `evaluate(..., schedule=DEVELOPMENT_SCHEDULE)` 또는 `CONFIRMATION_SCHEDULE`처럼 명시적으로 사용한다. 생략하면 기존 공식 일정이 그대로다. 학습 시드·평가 분배·좌석 회전·D-58 정산은 바뀌지 않았다.
+
 ### 실험 실행 체계 (스펙 3)
 
 실행 하나는 `experiments/runs.csv`의 한 줄(실험 × 설정 × 시드)이고, 하이퍼파라미터는 `configs/<설정>.toml`에서 읽는다. 저장소 루트에서 다음 명령을 쓴다.

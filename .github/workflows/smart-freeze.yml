@@ -1,0 +1,24 @@
+# Historical experiment workflow: manual reproduction only; production freeze has its own CI.
+name: Smart freeze evaluation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run --locked pytest
+      - run: uv run --locked python -m lexio_rl.freeze_smart --output-dir results/spec2-smart-freeze
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smart-freeze-results
+          path: results/spec2-smart-freeze/

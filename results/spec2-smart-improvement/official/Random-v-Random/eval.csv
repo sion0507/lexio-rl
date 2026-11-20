@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+Random,Random,10002,-0.08258348330333934,7.567953740577122,0.3292341531693661,5.741058242857894e-07

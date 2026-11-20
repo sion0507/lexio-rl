@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/runner/work/lexio-rl/lexio-rl
+configfile: pyproject.toml
+collected 186 items
+
+tests/test_agents.py ...                                                 [  1%]
+tests/test_combinations.py .........................................     [ 23%]
+tests/test_environment.py ..................................             [ 41%]
+tests/test_evaluation.py ................                                [ 50%]
+tests/test_freeze_smart.py .......                                       [ 54%]
+tests/test_random_play.py ..............................                 [ 70%]
+tests/test_recorded_evaluation.py ...                                    [ 72%]
+tests/test_rule_agent_combinations.py ....                               [ 74%]
+tests/test_rule_agents.py .................                              [ 83%]
+tests/test_smart_candidates.py ...................                       [ 93%]
+tests/test_smart_experiment_protocol.py ....                             [ 95%]
+tests/test_smart_experiment_traces.py ........                           [100%]
+
+- generated xml file: /home/runner/work/lexio-rl/lexio-rl/results/spec2-smart-improvement/tests.xml -
+============================= 186 passed in 4.26s ==============================

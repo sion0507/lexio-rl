@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+SmartB-v1,Greedy,3000,-24.266,41.41734633379272,0.15633333333333332,0.00013120558411378047

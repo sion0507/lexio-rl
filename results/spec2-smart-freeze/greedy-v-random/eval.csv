@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+Greedy,Random,10002,4.2003599280143975,7.010336575846026,0.649370125974805,2.6419028314221738e-06
