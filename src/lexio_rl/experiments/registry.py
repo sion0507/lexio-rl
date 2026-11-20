@@ -63,7 +63,7 @@ def resolve_opponent(name: str) -> AgentFactory:
     if name not in OPPONENTS:
         known = ", ".join(OPPONENTS)
         raise LookupError(f"평가 상대 {name!r}를 모릅니다. 쓸 수 있는 이름: {known}")
-    return _load(OPPONENTS[name], f"평가 상대 {name}", "스펙 2(규칙 기반 상대)에서 구현할 부분입니다.")
+    return _load(OPPONENTS[name], f"평가 상대 {name}", "lexio_rl.agents에 있어야 하는 상대입니다. main을 받아 설치(uv sync)를 확인하세요.")
 
 
 def register_trainer(name: str, factory: str | TrainerFactory) -> None:

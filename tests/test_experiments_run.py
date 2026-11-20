@@ -35,7 +35,7 @@ def test_official_run_writes_every_result_file(repo, monkeypatch):
     assert meta["run_by"] == OWNER and meta["owner"] == OWNER
     assert meta["evaluator"] == "harness"
     assert len(meta["git"]["commit"]) == 40 and meta["git"]["dirty_paths"] == []
-    assert meta["allow_dirty"] is False
+    assert meta["allow_dirty"] is False and meta["ignore_owner"] is False
     assert set(meta["packages"]) == {"lexio-rl", "numpy", "torch"}
     assert meta["resumed"] == []
     assert "host" not in json.dumps(meta).lower()
@@ -129,6 +129,7 @@ def test_owner_must_match(repo, monkeypatch):
     assert code == 0
     meta = read_meta(repo.result("A-tiny-s0"))
     assert meta["owner"] == OWNER and meta["run_by"] == "김철수"
+    assert meta["ignore_owner"] is True       # 확인을 넘긴 사실이 meta.json에 남음 (D-76)
 
 
 def test_owner_env_is_required(repo, monkeypatch):
@@ -271,6 +272,22 @@ def test_final_checkpoint_without_finish_record_is_completed(repo, monkeypatch):
     assert meta["resumed"][-1]["finalize_only"] is True
     assert missing_result_files(result) == []
     assert status_of(repo, "A-tiny-s0") == "완료"
+
+
+def test_final_checkpoint_without_curve_is_refused(repo, monkeypatch):
+    """curve.csv는 최종 체크포인트보다 먼저 쓰이므로, 없으면 빈 곡선으로 채워 완료 처리하지 않는다."""
+    install_stub_harness(monkeypatch)
+    repo.cli("run", "A-tiny-s0")
+    result = repo.result("A-tiny-s0")
+    meta = read_meta(result)
+    meta.update(finished_at=None, status="running")
+    (result / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    (result / "curve.csv").unlink()
+
+    code, _, err = repo.cli("run", "A-tiny-s0")
+    assert code == 2 and "curve.csv" in err and "--fresh" in err
+    assert not (result / "curve.csv").exists()
+    assert read_meta(result)["finished_at"] is None
 
 
 def test_progress_without_checkpoint_is_refused(repo, monkeypatch):

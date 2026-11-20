@@ -24,6 +24,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from ..evaluation import TRAINING_SEED_LIMIT
 from .paths import RUN_LIST_PATH, SAFE_NAME_PATTERN
 
 COLUMNS = ("run_id", "experiment", "config", "seed", "owner", "status", "depends_on", "note")
@@ -33,8 +34,8 @@ STATUS_RUNNING = "실행 중"
 STATUS_DONE = "완료"
 STATUSES = (STATUS_WAITING, STATUS_RUNNING, STATUS_DONE)
 
-# D-74: 학습 시드는 0 <= seed < 2**64. 그보다 큰 범위는 평가 분배 전용이라 학습에 쓰면 안 됨.
-TRAINING_SEED_LIMIT = 1 << 64
+# D-63·D-74: 학습 시드는 0 <= seed < 2**64. 기준값은 평가 하네스와 같은 상수 하나를 쓴다.
+# 평가 분배(2**256 이상)·Smart 개발·확인 분배(2**512·2**768)와 겹치지 않게 하는 경계다.
 
 
 class RunListError(ValueError):

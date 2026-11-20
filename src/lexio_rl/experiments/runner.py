@@ -354,6 +354,7 @@ def run_experiment(
         "depends_on": list(run.depends_on),
         "git": git,
         "allow_dirty": allow_dirty,
+        "ignore_owner": ignore_owner,
         "device_name": device,
         "device": device_description(device),
         **system_info(),
@@ -437,16 +438,20 @@ def _complete_from_final(
     """최종 체크포인트는 있는데 완료 기록이 없을 때: 빠진 최종 평가 파일을 채우고 완료로 기록한다."""
     run_id = session.run.run_id
     _say(f"{run_id}: 최종 체크포인트는 있지만 완료 기록이 없어 마무리만 합니다.")
+    if not (session.result_dir / "curve.csv").is_file():
+        # curve.csv는 최종 체크포인트보다 먼저 쓰인다. 없으면 누가 지운 것이라 빈 곡선으로 채우지 않는다 (D-78).
+        raise RunRefusedError(
+            f"{run_id}: 최종 체크포인트는 있지만 학습 곡선(curve.csv)이 없어 마무리할 수 없습니다. "
+            "결과 폴더를 되살리거나 --fresh로 처음부터 다시 돌리세요."
+        )
     meta = session.meta
     meta["started_at"] = previous_meta.get("started_at", meta["started_at"])
     meta["resumed"] = [*previous_meta.get("resumed", []), {"rounds": int(final["rounds_done"]), "at": now_iso(), "finalize_only": True}]
-    if missing_result_files(session.result_dir, ("eval.csv", "eval_deals.csv.gz", "curve.csv")):
+    if missing_result_files(session.result_dir, ("eval.csv", "eval_deals.csv.gz")):
         recorder = CsvRecorder(session.log_dir, truncate_after=int(final["rounds_done"]))
         try:
             trainer = session.make_trainer(recorder, dependency_checkpoints)
             trainer.load(session.store.final_dir(run_id))
-            if not (session.result_dir / "curve.csv").is_file():
-                write_curve(session.result_dir, [])
             session.final_evaluation(trainer)
         finally:
             recorder.close()

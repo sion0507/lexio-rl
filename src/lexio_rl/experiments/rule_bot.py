@@ -32,7 +32,7 @@ class RuleBotTrainer:
     def load(self, directory: Path) -> None:
         saved = json.loads((directory / STATE_FILE).read_text(encoding="utf-8"))["bot"]
         if saved != self.bot:
-            raise ValueError(f"체크포인트의 봇({saved})과 설정의 봇({self.bot})이 다릅니다")
+            raise ValueError(f"체크포인트의 봇({saved})과 설정 파일의 봇({self.bot})이 다릅니다")
 
     def agent_factory(self) -> AgentFactory:
         return self.factory
