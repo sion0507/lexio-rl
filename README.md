@@ -113,18 +113,22 @@ legacy = LegacySmartAgent()   # 과거 D-44, 결과 이름은 SmartLegacy-D44
 실행 하나는 `experiments/runs.csv`의 한 줄(실험 × 설정 × 시드)이고, 하이퍼파라미터는 `configs/<설정>.toml`에서 읽는다. 저장소 루트에서 다음 명령을 쓴다.
 
 ```sh
-uv run --locked python -m lexio_rl.experiments list                       # 실행 목록과 시작 가능 여부
-uv run --locked python -m lexio_rl.experiments status FAKE-smoke-s0 실행중 --owner 이름   # 담당 표시 후 커밋
-uv run --locked python -m lexio_rl.experiments run FAKE-smoke-s0 --quick  # 빠른 확인 모드 (결과는 runs/quick/)
-uv run --locked python -m lexio_rl.experiments run FAKE-smoke-s0          # 본 실행 (결과는 results/FAKE-smoke-s0/)
+uv run --locked python -m lexio_rl.experiments list --owner 이름          # 실행 목록, 결과 유무, 시작 가능 여부 (보기만)
+uv run --locked python -m lexio_rl.experiments status                     # 상태별·담당자별 개수 (보기만)
+uv run --locked python -m lexio_rl.experiments assign FAKE-fake-smoke-s0 이름   # 담당 적기 → runs.csv 커밋·push
+uv run --locked python -m lexio_rl.experiments run FAKE-fake-smoke-s0 --quick  # 빠른 확인 모드 (결과는 runs/quick/)
+uv run --locked python -m lexio_rl.experiments run FAKE-fake-smoke-s0          # 정식 실행 (결과는 results/FAKE-fake-smoke-s0/)
 uv run --locked python -m lexio_rl.experiments aggregate                  # results/ 전체를 표와 95% 신뢰구간으로
 ```
 
-- 본 실행은 `results/<실행 ID>/`에 `meta.json`, `curve.csv`, `eval.csv`, `eval_deals.csv.gz`를 남기고 실행 목록의 상태를 `완료`로 바꾼다. 결과 폴더와 `experiments/runs.csv`를 커밋·push하면 된다.
-- 중간에 멈추면 같은 명령으로 다시 실행해 마지막 중간 체크포인트부터 이어서 돈다. 처음부터 다시 하려면 `--fresh`.
+- 실행 ID는 `<experiment>-<config>-s<seed>` 모양이다. 설정 파일은 `extends = "공통 설정"`으로 공통 값을 물려받고, 실험 값은 코드에 기본값이 없어 모두 설정 파일에 적는다 (D-75).
+- 정식 실행 전에 환경 변수 `LEXIO_OWNER`에 실행 목록의 담당자 이름을 넣는다. 담당자가 다르거나 커밋 안 한 코드·설정 변경이 있으면 시작하지 않는다 (`--ignore-owner`, `--allow-dirty`로 넘기면 meta.json에 남음, D-76).
+- 정식 실행은 `results/<실행 ID>/`에 `meta.json`, `curve.csv`, `eval.csv`, `eval_deals.csv.gz`를 남기고 실행 목록의 상태를 `완료`로 바꾼다. 결과 폴더와 `experiments/runs.csv`를 커밋·push하면 된다.
+- 중간에 멈추면 같은 명령으로 다시 실행해 마지막 중간 체크포인트부터 이어서 돈다 (D-77). `--fresh`는 미완료 결과를 `runs/<실행 ID>/replaced/`로 옮기고 처음부터 시작하며, 완료된 결과는 덮어쓰지 않는다.
 - 선행 실행(`depends_on`)의 최종 체크포인트가 없으면 무엇이 먼저 필요한지 알려 주고 학습 전에 멈춘다.
 - 체크포인트는 기본으로 `checkpoints/`(git 제외)에 쓴다. 환경 변수 `LEXIO_CHECKPOINT_DIR`로 공유 폴더를 가리킬 수 있다 (공유 방법은 Q-16).
-- 평가는 스펙 2의 평가 하네스(`lexio_rl.evaluation`)를 부른다. 하네스가 없으면 본 실행은 시작하지 않고, 빠른 확인 모드만 가짜 평가기로 파일 형식을 확인한다.
+- 평가는 스펙 2의 평가 하네스(`lexio_rl.evaluation`)를 부른다. 하네스가 없으면 정식 실행은 시작하지 않고, 빠른 확인 모드만 가짜 평가기로 파일 형식을 확인한다 (D-65).
+- `SMOKE-rule-random-smoke-s0`는 학습 없이 Random 봇을 평가만 하는 스모크 실행이다. 하네스가 합쳐진 뒤 실행 체계와 하네스가 실제 파일까지 맞물리는지 확인한다.
 - 새 학습 방법은 `lexio_rl.experiments.interfaces.Trainer`를 구현해 `registry.py`의 `TRAINERS`에 등록하고 설정 파일의 `trainer`에 그 이름을 쓴다. 예시는 `fake.py`의 `FakeTrainer`.
 
 ## 문서 작성 규칙

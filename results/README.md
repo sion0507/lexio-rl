@@ -10,3 +10,5 @@
 
 결과 폴더와 `experiments/runs.csv`를 함께 커밋·push한다. 모두 모아 표를 만들려면
 `uv run --locked python -m lexio_rl.experiments aggregate`.
+파일이 빠졌거나 완료되지 않은 폴더는 이유와 함께 건너뛰고, 같은 실험·설정·시드가 두 번 있으면 표를 만들지 않는다 (D-78).
+완료된 결과 폴더는 실행기가 덮어쓰지 않는다 (D-76).
