@@ -209,3 +209,19 @@ def test_module_entry_point_runs_from_a_subfolder(repo):
     )
     assert completed.returncode == 0, completed.stderr
     assert "B-tiny-s0" in completed.stdout
+
+
+def test_view_commands_leave_checkpoint_folders_alone(repo, monkeypatch):
+    """다른 창에서 저장 중인 체크포인트(.saving)를 list·status가 지우면 안 된다."""
+    saving = repo.checkpoints("A-tiny-s0") / "latest.saving"
+    saving.mkdir(parents=True)
+    (saving / "half.bin").write_bytes(b"\0")
+    old = repo.checkpoints("A-tiny-s0") / "final.old"
+    old.mkdir()
+    (old / "progress.json").write_text('{"rounds_done": 6, "train_seconds": 0.0}', encoding="utf-8")
+    code, out, _ = repo.cli("list")
+    b_line = next(line for line in out.splitlines() if line.startswith("B-tiny-s0"))
+    assert b_line.rstrip().endswith("예")        # 바꿔치기 도중의 최종 체크포인트도 끝난 것으로 봄
+    repo.cli("status", "A-tiny-s0")
+    assert (saving / "half.bin").is_file() and old.is_dir()
+    assert not (repo.checkpoints("A-tiny-s0") / "final").exists()

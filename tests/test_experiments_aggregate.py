@@ -108,3 +108,13 @@ def test_confidence_interval_formula():
     assert math.isclose(interval.half_width, 4.303 / math.sqrt(3))
     single = confidence_interval([5.0])
     assert single.half_width is None and single.low is None
+
+
+def test_quick_results_copied_into_results_are_not_aggregated(two_seeds):
+    repo = two_seeds
+    assert repo.cli("run", "C-tiny-s0", "--quick")[0] == 0
+    shutil.copytree(repo.root / "runs" / "quick" / "C-tiny-s0", repo.root / "results" / "C-tiny-s0", ignore=shutil.ignore_patterns("logs"))
+    code, out, _ = repo.cli("aggregate")
+    assert code == 0
+    assert "건너뜀: C-tiny-s0: 정식 실행 결과가 아님" in out
+    assert {row["experiment"] for row in read_table(repo.root / "runs" / "aggregate" / "summary.csv")} == {"A"}

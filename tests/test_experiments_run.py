@@ -6,7 +6,7 @@
 import json
 import shutil
 
-from experiment_repo import OWNER, CrashingTrainer, hide_harness, install_stub_harness
+from experiment_repo import OWNER, RUNS, git, CrashingTrainer, hide_harness, install_stub_harness
 from lexio_rl.experiments.results import missing_result_files, read_curve, read_meta
 from lexio_rl.experiments.run_list import load_run_list
 
@@ -291,3 +291,56 @@ def test_fresh_sets_unfinished_result_aside(repo, monkeypatch):
     assert len(backups) == 1 and (backups[0] / "meta.json").is_file()
     meta = read_meta(repo.result("CRASH-crash-s0"))
     assert meta["resumed"] == [] and meta["status"] == "finished"
+
+
+def test_uncommitted_owner_change_does_not_pass_owner_check(repo, monkeypatch):
+    install_stub_harness(monkeypatch)
+    monkeypatch.setenv("LEXIO_OWNER", "김철수")
+    assert repo.cli("assign", "A-tiny-s0", "김철수")[0] == 0      # 커밋하지 않고 담당만 바꿈
+    code, _, err = repo.cli("run", "A-tiny-s0")
+    assert code == 2 and "experiments/runs.csv (A-tiny-s0 줄)" in err
+
+    repo.commit("담당 넘겨받음")
+    code, _, err = repo.cli("run", "A-tiny-s0")
+    assert code == 0, err
+    assert read_meta(repo.result("A-tiny-s0"))["git"]["dirty_paths"] == []
+
+
+def test_uncommitted_seed_change_is_refused(repo, monkeypatch):
+    install_stub_harness(monkeypatch)
+    repo.write_runs([*RUNS, ("A-tiny-s7", "A", "tiny", 7, OWNER, "")])     # 커밋 안 한 새 줄
+    code, _, err = repo.cli("run", "A-tiny-s7")
+    assert code == 2 and "A-tiny-s7 줄" in err
+
+
+def test_status_change_alone_is_not_dirty(repo, monkeypatch):
+    install_stub_harness(monkeypatch)
+    repo.cli("set-status", "A-tiny-s0", "실행중")
+    code, _, err = repo.cli("run", "A-tiny-s0")
+    assert code == 0, err
+
+
+def test_korean_file_name_is_recorded_readably(repo, monkeypatch):
+    install_stub_harness(monkeypatch)
+    repo.write("configs/메모 (임시).toml", "")
+    code, _, _ = repo.cli("run", "A-tiny-s0", "--allow-dirty")
+    assert code == 0
+    assert read_meta(repo.result("A-tiny-s0"))["git"]["dirty_paths"] == ["configs/메모 (임시).toml"]
+
+
+def test_renamed_file_lists_new_name_only(repo, monkeypatch):
+    install_stub_harness(monkeypatch)
+    repo.write("src/lexio_rl/old.py", "x = 1\n")
+    repo.commit("파일 추가")
+    git(repo.root, "mv", "src/lexio_rl/old.py", "src/lexio_rl/새 이름.py")
+    assert repo.cli("run", "A-tiny-s0", "--allow-dirty")[0] == 0
+    assert read_meta(repo.result("A-tiny-s0"))["git"]["dirty_paths"] == ["src/lexio_rl/새 이름.py"]
+
+
+def test_relative_checkpoint_dir_is_under_repo_root(repo, monkeypatch, tmp_path):
+    install_stub_harness(monkeypatch)
+    monkeypatch.setenv("LEXIO_CHECKPOINT_DIR", "공유 체크포인트")
+    monkeypatch.chdir(tmp_path)
+    assert repo.cli("run", "A-tiny-s0")[0] == 0
+    assert (repo.root / "공유 체크포인트" / "A-tiny-s0" / "final" / "progress.json").is_file()
+    assert not (tmp_path / "공유 체크포인트").exists()
