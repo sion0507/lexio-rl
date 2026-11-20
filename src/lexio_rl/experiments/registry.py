@@ -9,7 +9,7 @@
 
 평가 상대 (스펙 2가 만든 것)
     OPPONENTS의 이름은 평가 하네스가 eval.csv에 적는 상대 이름(agent.name)과 같게 둔다.
-    Greedy·Smart는 스펙 2(#10·#11)에서 구현되면 바로 쓸 수 있다.
+    Random·Greedy·Smart 모두 스펙 2(#9·#10·#11)에서 구현됐다. Smart는 D-73으로 동결된 SmartD-v1이다.
 """
 
 import importlib
@@ -20,6 +20,7 @@ from .interfaces import AgentFactory, TrainerFactory
 
 TRAINERS: dict[str, str | TrainerFactory] = {
     "fake": "lexio_rl.experiments.fake:FakeTrainer",
+    "rule_bot": "lexio_rl.experiments.rule_bot:RuleBotTrainer",
     # 스펙 4에서 추가:
     # "ppo": "lexio_rl.training.ppo:PPOTrainer",
     # "mc_q": "lexio_rl.training.value_based:MonteCarloQTrainer",
@@ -62,7 +63,7 @@ def resolve_opponent(name: str) -> AgentFactory:
     if name not in OPPONENTS:
         known = ", ".join(OPPONENTS)
         raise LookupError(f"평가 상대 {name!r}를 모릅니다. 쓸 수 있는 이름: {known}")
-    return _load(OPPONENTS[name], f"평가 상대 {name}", "스펙 2(규칙 기반 상대)에서 구현할 부분입니다.")
+    return _load(OPPONENTS[name], f"평가 상대 {name}", "lexio_rl.agents에 있어야 하는 상대입니다. main을 받아 설치(uv sync)를 확인하세요.")
 
 
 def register_trainer(name: str, factory: str | TrainerFactory) -> None:

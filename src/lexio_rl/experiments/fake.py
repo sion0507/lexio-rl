@@ -17,7 +17,6 @@ import gzip
 import io
 import json
 import random
-import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -44,26 +43,18 @@ class FakeTrainer:
         # 전역 난수 대신 시드로 만든 자기 난수 생성기를 쓴다 → 같은 시드면 같은 결과
         self.rng = random.Random(context.seed)
         self.rounds_trained = 0
-        # 느린 학습을 흉내 낼 때만 씀 (0이면 기다리지 않음)
-        self.pretend_rounds_per_second = float(context.options.get("pretend_rounds_per_second", 0))
-        # 테스트에서 "중간에 컴퓨터가 꺼진 상황"을 흉내 내려고 쓰는 값
-        self.crash_after_rounds = context.options.get("crash_after_rounds")
 
     def train(self, num_rounds: int) -> Mapping[str, float]:
         env = LexioEnv()
         total_steps = 0
         for _ in range(num_rounds):
-            if self.crash_after_rounds is not None and self.rounds_trained >= self.crash_after_rounds:
-                raise KeyboardInterrupt("가짜 학습기: 중간에 멈춘 상황을 흉내 냄")
-            # 학습 시드 범위(2**64 미만) 안에서 라운드 분배 시드를 뽑는다 (평가 하네스 시드 규칙 #9)
+            # 학습 시드 범위(2**64 미만) 안에서 라운드 분배 시드를 뽑는다 (D-74)
             env.reset(self.context.num_players, seed=self.rng.getrandbits(64))
             while True:
                 total_steps += 1
                 if env.step(self.rng.choice(env.legal_actions())).done:
                     break
             self.rounds_trained += 1
-            if self.pretend_rounds_per_second > 0:
-                time.sleep(1 / self.pretend_rounds_per_second)
         # 로그에 남길 요약 값: 라운드당 평균 차례 수
         return {"fake_steps_per_round": total_steps / max(num_rounds, 1)}
 

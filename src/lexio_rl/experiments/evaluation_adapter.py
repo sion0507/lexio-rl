@@ -6,8 +6,8 @@
 - 스펙 3 (여기): 언제·어떤 상대와·몇 분배로 평가할지 정하고, 하네스를 **부르고**,
   결과를 results/<실행 ID>/에 **놓는다**. 평가 로직은 다시 짜지 않는다.
 
-하네스는 아직 main에 합쳐지지 않은 `9-evaluation-harness` 브랜치에 있다.
-그래서 하네스를 "실행할 때" 불러오고(import), 없으면 무엇이 필요한지 알려 준다.
+하네스(#9)는 main에 합쳐져 있다. 그래도 하네스를 "실행할 때" 불러오고(import),
+없으면(설치가 깨졌거나 하네스 없이 시험할 때) 무엇이 필요한지 알려 준다.
 하네스의 함수 이름이나 반환값이 바뀌면 이 파일만 고치면 된다.
 """
 
@@ -23,7 +23,7 @@ HARNESS_MODULE = "lexio_rl.evaluation"
 
 
 def harness_available() -> bool:
-    """스펙 2의 평가 하네스가 설치돼 있는지 (9-evaluation-harness가 합쳐졌는지)."""
+    """스펙 2의 평가 하네스(`lexio_rl.evaluation`)를 불러올 수 있는지."""
     return importlib.util.find_spec(HARNESS_MODULE) is not None
 
 
@@ -42,7 +42,7 @@ class HarnessEvaluator:
         if not harness_available():
             raise RuntimeError(
                 "스펙 2의 평가 하네스(lexio_rl.evaluation)가 없습니다. "
-                "9-evaluation-harness 브랜치가 main에 합쳐진 뒤 실행하거나, "
+                "main을 받아 설치(uv sync)를 확인하거나, "
                 "빠른 확인만 하려면 --quick (가짜 평가기 자동 사용)으로 실행하세요."
             )
         harness = importlib.import_module(HARNESS_MODULE)

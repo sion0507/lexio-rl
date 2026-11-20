@@ -31,7 +31,7 @@ class TrainingContext:
     """실행기가 학습기를 만들 때 넘겨주는 정보 묶음."""
 
     run_id: str
-    seed: int                       # 학습 시드 (0 <= seed < 2**64, 평가 하네스 시드 규칙 #9)
+    seed: int                       # 학습 시드 (0 <= seed < 2**64, D-74)
     num_players: int                # 인원 (기본 3)
     device: str                     # "cpu" / "cuda" / "mps" (environment_info.select_device)
     options: Mapping[str, Any]      # 설정 파일의 [trainer_options] 표
