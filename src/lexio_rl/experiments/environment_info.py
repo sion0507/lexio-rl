@@ -73,28 +73,47 @@ def seed_everything(seed: int) -> None:
         torch.manual_seed(seed % (1 << 63))
 
 
-def git_commit(root: Path) -> dict[str, Any]:
-    """지금 코드의 git commit 해시와 "커밋 안 한 변경이 있는지"를 돌려준다.
+# 실행기가 실행 중에 스스로 바꾸는 파일. "커밋 안 한 변경" 검사에서 뺀다.
+GIT_CHECK_EXCLUDES = ("experiments/runs.csv", "results")
 
-    결과를 어떤 코드로 만들었는지 나중에 추적하기 위해 meta.json에 남긴다.
-    git이 없거나 저장소가 아니면 "unknown"으로 둔다 (실행은 멈추지 않음).
+
+def git_state(root: Path) -> dict[str, Any]:
+    """지금 코드의 git commit 해시와 커밋 안 한 변경(새로 만들고 git에 안 넣은 파일 포함) 목록을 돌려준다.
+
+    결과를 어떤 코드로 만들었는지 나중에 추적하기 위해 meta.json에 남기고,
+    정식 실행에서는 커밋 안 한 변경이 있으면 실행을 막는 데 쓴다 (D-76).
+    실행 목록과 results/는 실행기가 실행 중에 직접 바꾸므로 검사에서 뺀다.
+    git이 없거나 저장소가 아니면 commit은 "unknown", dirty_paths는 None이다.
     """
 
     def run(*args: str) -> str | None:
         try:
             completed = subprocess.run(
-                ["git", *args], cwd=root, capture_output=True, text=True, timeout=10, check=True
+                ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8",
+                timeout=10, check=True,
             )
         except (OSError, subprocess.SubprocessError):
             return None
-        return completed.stdout.strip()
+        return completed.stdout
 
     commit = run("rev-parse", "HEAD")
-    status = run("status", "--porcelain", "--untracked-files=no")
-    return {
-        "commit": commit or "unknown",
-        "dirty": None if status is None else bool(status),
-    }
+    excludes = [f":(exclude){path}" for path in GIT_CHECK_EXCLUDES]
+    status = run("status", "--porcelain", "--untracked-files=normal", "--", ".", *excludes)
+    dirty_paths = None if status is None else [line[3:] for line in status.splitlines() if line.strip()]
+    return {"commit": commit.strip() if commit else "unknown", "dirty_paths": dirty_paths}
+
+
+def package_versions() -> dict[str, str]:
+    """결과에 영향을 주는 주요 패키지 버전 (meta.json용). 없는 패키지는 "not installed"."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    versions = {}
+    for name in ("lexio-rl", "numpy", "torch"):
+        try:
+            versions[name] = version(name)
+        except PackageNotFoundError:
+            versions[name] = "not installed"
+    return versions
 
 
 def system_info() -> dict[str, str]:

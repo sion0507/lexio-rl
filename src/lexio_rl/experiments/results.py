@@ -106,15 +106,6 @@ def write_curve(directory: Path, points: Iterable[CurvePoint]) -> Path:
     return path
 
 
-def read_eval(directory: Path) -> list[dict[str, str]]:
-    """스펙 2 하네스가 쓴 eval.csv를 읽는다 (합치기에서 사용)."""
-    path = directory / EVAL_FILE
-    if not path.is_file():
-        return []
-    with path.open(encoding="utf-8", newline="") as file:
-        return list(csv.DictReader(file))
-
-
 def missing_result_files(directory: Path, required: Sequence[str] = (META_FILE, CURVE_FILE, EVAL_FILE, EVAL_DEALS_FILE)) -> list[str]:
     """결과 폴더에 빠진 파일 이름 목록 (빈 목록이면 형식이 다 갖춰짐)."""
     return [name for name in required if not (directory / name).is_file()]
