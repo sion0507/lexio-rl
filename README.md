@@ -121,8 +121,8 @@ uv run --locked python -m lexio_rl.experiments run FAKE-fake-smoke-s0          #
 uv run --locked python -m lexio_rl.experiments aggregate                  # results/ 전체를 표와 95% 신뢰구간으로
 ```
 
-- 실행 ID는 `<experiment>-<config>-s<seed>` 모양이다. 설정 파일은 `extends = "공통 설정"`으로 공통 값을 물려받고, 실험 값은 코드에 기본값이 없어 모두 설정 파일에 적는다 (D-75).
-- 정식 실행 전에 환경 변수 `LEXIO_OWNER`에 실행 목록의 담당자 이름을 넣는다. 담당자가 다르거나 커밋 안 한 코드·설정 변경이 있으면 시작하지 않는다 (`--ignore-owner`, `--allow-dirty`로 넘기면 meta.json에 남음, D-76).
+- 실행 ID는 `<experiment>-<config>-s<seed>` 모양이다. 설정 파일은 `extends = "공통 설정 파일 이름"`으로 공통 값을 물려받고, 실험 값은 코드에 기본값이 없어 모두 설정 파일에 적는다 (D-75).
+- 정식 실행 전에 환경 변수 `LEXIO_OWNER`에 실행 목록의 담당자 이름을 넣는다. 담당자가 다르거나 커밋 안 한 코드·설정 파일 변경이 있으면 시작하지 않는다 (`--ignore-owner`, `--allow-dirty`로 넘기면 meta.json에 남음, D-76).
 - 정식 실행은 `results/<실행 ID>/`에 `meta.json`, `curve.csv`, `eval.csv`, `eval_deals.csv.gz`를 남기고 실행 목록의 상태를 `완료`로 바꾼다. 결과 폴더와 `experiments/runs.csv`를 커밋·push하면 된다.
 - 중간에 멈추면 같은 명령으로 다시 실행해 마지막 중간 체크포인트부터 이어서 돈다 (D-77). `--fresh`는 미완료 결과를 `runs/<실행 ID>/replaced/`로 옮기고 처음부터 시작하며, 완료된 결과는 덮어쓰지 않는다.
 - 선행 실행(`depends_on`)의 최종 체크포인트가 없으면 무엇이 먼저 필요한지 알려 주고 학습 전에 멈춘다.
