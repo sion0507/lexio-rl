@@ -14,6 +14,8 @@ from typing import Any
 
 import numpy as np
 
+from .paths import RESULTS_PATH, RUN_LIST_PATH
+
 
 def _import_torch() -> Any | None:
     """PyTorch가 설치돼 있으면 모듈을, 아니면 None을 돌려준다."""
@@ -74,7 +76,7 @@ def seed_everything(seed: int) -> None:
 
 
 # 실행기가 실행 중에 스스로 바꾸는 파일. "커밋 안 한 변경" 검사에서 뺀다.
-GIT_CHECK_EXCLUDES = ("experiments/runs.csv", "results")
+GIT_CHECK_EXCLUDES = (RUN_LIST_PATH, RESULTS_PATH)
 
 
 def _git(root: Path, *args: str) -> str | None:

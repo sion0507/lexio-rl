@@ -344,3 +344,23 @@ def test_relative_checkpoint_dir_is_under_repo_root(repo, monkeypatch, tmp_path)
     assert repo.cli("run", "A-tiny-s0")[0] == 0
     assert (repo.root / "공유 체크포인트" / "A-tiny-s0" / "final" / "progress.json").is_file()
     assert not (tmp_path / "공유 체크포인트").exists()
+
+
+def test_refused_run_does_not_touch_checkpoints(repo, monkeypatch):
+    install_stub_harness(monkeypatch)
+    crash_once(repo)
+    run_dir = repo.checkpoints("CRASH-crash-s0")
+    (run_dir / "latest.saving").mkdir()
+    monkeypatch.setenv("LEXIO_OWNER", "김철수")
+    code, _, _ = repo.cli("run", "CRASH-crash-s0")              # 담당자 확인에서 거부됨
+    assert code == 2
+    assert (run_dir / "latest.saving").is_dir()
+
+
+def test_rerun_of_finished_run_repairs_run_list_status(repo, monkeypatch):
+    install_stub_harness(monkeypatch)
+    repo.cli("run", "A-tiny-s0")
+    repo.cli("set-status", "A-tiny-s0", "실행중")                # 완료 기록 직후 목록만 못 바꾼 상황
+    code, out, _ = repo.cli("run", "A-tiny-s0")
+    assert code == 0 and "이미 끝났습니다" in out
+    assert status_of(repo, "A-tiny-s0") == "완료"

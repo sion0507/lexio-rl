@@ -29,7 +29,7 @@ from lexio_rl.experiments.registry import TRAINERS
 
 OWNER = "이영경"
 
-BASE_CONFIG = """# 공통 설정 (extends로 물려받음)
+BASE_CONFIG = """# 공통 설정 파일 (extends로 물려받음)
 trainer = "fake"
 num_players = 3
 total_rounds = 6

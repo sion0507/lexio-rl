@@ -5,10 +5,10 @@
 
 한 실행이 하는 일 (순서대로)
  1. 실행 목록과 목록이 가리키는 설정 파일을 모두 검사하고, 이 실행의 설정을 읽는다
- 2. 저장 도중 꺼진 체크포인트가 있으면 복구한다 (D-77)
- 3. 선행 실행의 최종 체크포인트가 있는지 확인한다. 없으면 무엇이 먼저 필요한지 알려 주고 멈춘다
- 4. 정식 실행이면 안전 검사 (D-76): 담당자가 나인지, 커밋 안 한 코드·설정 변경이 없는지,
+ 2. 선행 실행의 최종 체크포인트가 있는지 확인한다. 없으면 무엇이 먼저 필요한지 알려 주고 멈춘다
+ 3. 정식 실행이면 안전 검사 (D-76): 담당자가 나인지, 커밋 안 한 코드·설정 파일 변경이 없는지,
     이미 완료된 결과를 덮어쓰지 않는지
+ 4. 검사를 모두 통과한 뒤에야 저장 도중 꺼진 체크포인트를 복구한다 (D-77). 거부되는 실행은 파일을 바꾸지 않는다
  5. 장치(GPU/CPU)를 고르고 시드를 고정한다
  6. 중간 체크포인트가 있으면 거기서부터 이어서 돌린다
  7. `eval_interval` 라운드마다: 학습 → 학습 곡선용 평가 → curve.csv → 중간 체크포인트 → meta.json
@@ -43,10 +43,15 @@ from .environment_info import (
 from .evaluation_adapter import HarnessEvaluator, harness_available
 from .fake import FakeEvaluator
 from .interfaces import Evaluator, Trainer, TrainingContext
-from .paths import RepoPaths
+from .paths import RUN_LIST_PATH, RepoPaths
 from .recorder import CsvRecorder
 from .registry import get_trainer_factory
 from .results import (
+    EVALUATOR_FAKE,
+    EVALUATOR_HARNESS,
+    META_FINISHED,
+    META_INTERRUPTED,
+    META_RUNNING,
     CurvePoint,
     is_finished,
     missing_result_files,
@@ -92,6 +97,13 @@ def _say(message: str) -> None:
     print(f"[lexio-exp] {message}", flush=True)
 
 
+def load_checked_run_list(paths: RepoPaths) -> list[RunSpec]:
+    """실행 목록을 읽고, 목록이 가리키는 설정 파일까지 모두 검사한다. 목록을 읽는 모든 명령이 이 함수를 쓴다."""
+    runs = load_run_list(paths.run_list)
+    validate_all_configs((r.config for r in runs), paths.configs)
+    return runs
+
+
 def missing_dependencies(run: RunSpec, store: CheckpointStore) -> list[str]:
     """선행 실행 중 최종 체크포인트가 아직 없는 것. `list` 표시와 실행 판정이 같은 함수를 쓴다."""
     return [dependency for dependency in run.depends_on if not store.has_final(dependency)]
@@ -131,9 +143,6 @@ def check_owner(run: RunSpec, *, ignore_owner: bool) -> str:
     return me
 
 
-RUN_LIST_FILE = "experiments/runs.csv"
-
-
 def run_row_is_committed(run: RunSpec, root: Path) -> bool:
     """실행 목록에서 이 실행의 줄(담당·설정·시드·선행 실행)이 마지막 커밋과 같은지.
 
@@ -141,7 +150,7 @@ def run_row_is_committed(run: RunSpec, root: Path) -> bool:
     그래서 담당자를 커밋하지 않고 바꿔 담당자 확인을 넘어가는 일을 여기서 막는다 (D-76).
     상태·메모 칸은 비교하지 않는다.
     """
-    text = committed_file(root, RUN_LIST_FILE)
+    text = committed_file(root, RUN_LIST_PATH)
     if text is None:
         return False
     try:
@@ -152,7 +161,7 @@ def run_row_is_committed(run: RunSpec, root: Path) -> bool:
 
 
 def check_clean(git: dict[str, Any], *, allow_dirty: bool) -> None:
-    """커밋 안 한 코드·설정 변경이 있으면 정식 실행을 막는다. 결과를 어떤 코드로 만들었는지 commit만 보고 알 수 있게 하기 위함 (D-76)."""
+    """커밋 안 한 코드·설정 파일 변경이 있으면 정식 실행을 막는다. 결과를 어떤 코드로 만들었는지 commit만 보고 알 수 있게 하기 위함 (D-76)."""
     dirty = git["dirty_paths"]
     if dirty is None:
         if not allow_dirty:
@@ -170,10 +179,10 @@ def choose_evaluator(config: ExperimentConfig) -> tuple[Evaluator, str]:
     """평가기를 고른다. 학습을 시작하기 '전에' 골라서, 몇 시간 학습한 뒤에야
     평가기가 없다는 걸 알게 되는 일을 막는다. 가짜 평가기는 빠른 확인 모드에서만 나온다 (D-65)."""
     if harness_available():
-        return HarnessEvaluator(), "harness"
+        return HarnessEvaluator(), EVALUATOR_HARNESS
     if config.quick:
         _say("주의: 스펙 2 평가 하네스가 없어 가짜 평가기를 씁니다. 점수는 가짜이고 파일 형식 확인용입니다.")
-        return FakeEvaluator(), "fake"
+        return FakeEvaluator(), EVALUATOR_FAKE
     raise RunRefusedError(
         "스펙 2의 평가 하네스(lexio_rl.evaluation)가 없어 정식 실행을 시작할 수 없습니다. "
         "#9가 main에 합쳐진 뒤 실행하거나 --quick으로 확인만 하세요."
@@ -242,7 +251,7 @@ class _Session:
 
     def finish(self, rounds_done: int, train_seconds: float) -> RunOutcome:
         self.meta.update(
-            status="finished", finished_at=now_iso(), rounds_done=rounds_done,
+            status=META_FINISHED, finished_at=now_iso(), rounds_done=rounds_done,
             total_train_seconds=round(train_seconds, 3),
         )
         write_meta(self.result_dir, self.meta)
@@ -267,9 +276,8 @@ def run_experiment(
     """실행 하나를 끝까지 돌린다. 명령줄 `run`이 이 함수를 부른다."""
     paths = paths or RepoPaths.discover()
 
-    # 1. 목록·설정 검사
-    runs = load_run_list(paths.run_list)
-    validate_all_configs((r.config for r in runs), paths.configs)
+    # 1. 실행 목록·설정 파일 검사
+    runs = load_checked_run_list(paths)
     run = find_run(runs, run_id)
     config = load_config(paths.configs, run.config, quick=quick)
     official = not quick
@@ -278,21 +286,22 @@ def run_experiment(
     result_dir = paths.result_dir(run_id, quick=quick)
     log_dir = paths.log_dir(run_id, quick=quick)
 
-    # 2. 저장 도중 꺼진 체크포인트 복구
-    for note in store.recover(run_id):
-        _say(f"{run_id}: {note}")
-
-    # 3. 선행 실행
+    # 2. 선행 실행
     dependency_checkpoints = check_dependencies(run, runs, store)
 
-    # 4. 정식 실행 안전 검사
+    # 3. 정식 실행 안전 검사
     git = git_state(paths.root)
     owner_running = ""
     if official:
         owner_running = check_owner(run, ignore_owner=ignore_owner)
         if git["dirty_paths"] is not None and not run_row_is_committed(run, paths.root):
-            git["dirty_paths"].append(f"{RUN_LIST_FILE} ({run_id} 줄)")
+            git["dirty_paths"].append(f"{RUN_LIST_PATH} ({run_id} 줄)")
         check_clean(git, allow_dirty=allow_dirty)
+
+    # 4. 검사를 통과했으니 저장 도중 꺼진 체크포인트를 복구한다 (선행 실행의 것도)
+    for target in (run_id, *run.depends_on):
+        for note in store.recover(target):
+            _say(f"{target}: {note}")
 
     previous_meta = read_meta_if_any(result_dir)
     previously_finished = is_finished(previous_meta)
@@ -310,6 +319,8 @@ def run_experiment(
         previous_meta, previously_finished = None, False
     elif previously_finished and store.has_final(run_id):
         _say(f"{run_id}는 이미 끝났습니다. 다시 돌리려면 --fresh (완료된 정식 결과는 직접 옮겨야 함).")
+        if official and run.status != STATUS_DONE:
+            set_status(paths.run_list, run_id, STATUS_DONE)   # 완료 기록 직후 꺼져 목록만 '실행 중'으로 남은 경우
         return RunOutcome(run_id, result_dir, int(previous_meta.get("rounds_done", 0)), already_finished=True)
     elif previously_finished:
         raise RunRefusedError(
@@ -352,7 +363,7 @@ def run_experiment(
         "total_train_seconds": 0.0,
         "rounds_done": 0,
         "resumed": [],
-        "status": "running",
+        "status": META_RUNNING,
     }
     session = _Session(paths, run, config, store, result_dir, log_dir, evaluator, meta)
 
@@ -408,7 +419,7 @@ def run_experiment(
         store.save(run_id, "final", trainer.save, {"rounds_done": rounds_done, "train_seconds": train_seconds})
     except BaseException:
         # Ctrl+C나 오류로 멈춰도 마지막 중간 체크포인트는 남아 있다. 같은 명령으로 다시 실행하면 이어서 돈다.
-        meta.update(status="interrupted", total_train_seconds=round(train_seconds, 3))
+        meta.update(status=META_INTERRUPTED, total_train_seconds=round(train_seconds, 3))
         write_meta(result_dir, meta)
         _say(f"{run_id}: 중단됨. 같은 명령을 다시 실행하면 마지막 중간 체크포인트부터 이어서 돌립니다.")
         raise
@@ -441,7 +452,7 @@ def _complete_from_final(
 
 
 def main_run(run_id: str, *, quick: bool, fresh: bool, allow_dirty: bool, ignore_owner: bool) -> int:
-    """명령줄에서 부를 때. 거부·설정 오류 메시지는 cli.main이 한곳에서 보여 준다."""
+    """명령줄에서 부를 때. 거부·설정 파일 오류 메시지는 cli.main이 한곳에서 보여 준다."""
     try:
         run_experiment(run_id, quick=quick, fresh=fresh, allow_dirty=allow_dirty, ignore_owner=ignore_owner)
     except KeyboardInterrupt:

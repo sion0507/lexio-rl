@@ -1,4 +1,4 @@
-"""스펙 3 명령줄: 보기 명령(list, status), 목록 바꾸기(assign, set-status), 목록·설정 검사.
+"""스펙 3 명령줄: 보기 명령(list, status), 목록 바꾸기(assign, set-status), 실행 목록·설정 파일 검사.
 
 모두 `cli.main([...])`로 사람이 치는 명령과 똑같이 부르고 종료 코드·메시지·파일을 확인한다.
 """
@@ -116,7 +116,7 @@ def test_set_status_rejects_unknown_status(repo):
     assert run_list_text(repo) == before
 
 
-# ---------------------------------------------------------------- 목록·설정 검사
+# ---------------------------------------------------------------- 실행 목록·설정 파일 검사
 
 
 def rows_with(*extra):
@@ -188,7 +188,7 @@ def test_missing_quick_value_is_rejected_even_for_official_listing(repo):
 def test_extends_overrides_tables_key_by_key(repo, monkeypatch):
     install_stub_harness(monkeypatch)
     repo.write("configs/tiny.toml", 'extends = "tiny-base"\ntotal_rounds = 4\n[evaluation]\nopponents = ["Random"]\n')
-    repo.commit("tiny 설정 바꿈")
+    repo.commit("tiny 설정 파일 바꿈")
     assert repo.cli("run", "A-tiny-s0")[0] == 0
     from lexio_rl.experiments.results import read_meta
 

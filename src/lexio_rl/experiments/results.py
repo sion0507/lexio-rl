@@ -5,7 +5,7 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| meta.json | 실행 ID, 실험 이름, 설정 전체, 시드, 담당자, git commit, 장치, OS, 시작·종료 시각, 총 학습 시간 |
+| meta.json | 실행 ID, 실험 이름, 설정 전체, 시드, 담당자·실행한 사람, git commit과 커밋 안 한 변경, 주요 패키지 버전, 평가기, 장치, OS, 시작·종료 시각, 이어서 돌린 시점, 총 학습 시간 (D-76) |
 | curve.csv | 학습 곡선: 학습 라운드 수, 평가 상대별 평균 점수, 승률, belief 정확도(있으면) |
 """
 
@@ -21,6 +21,15 @@ META_FILE = "meta.json"
 CURVE_FILE = "curve.csv"
 EVAL_FILE = "eval.csv"
 EVAL_DEALS_FILE = "eval_deals.csv.gz"
+
+# meta.json의 status 값
+META_RUNNING = "running"
+META_INTERRUPTED = "interrupted"
+META_FINISHED = "finished"
+
+# meta.json의 evaluator 값. 정식 결과로 합치는 것은 EVALUATOR_HARNESS뿐이다 (D-65, D-78).
+EVALUATOR_HARNESS = "harness"
+EVALUATOR_FAKE = "fake"
 
 # curve.csv의 열. belief_accuracy는 belief 수준(B2·B3)이 있는 실행만 채우고 나머지는 빈칸.
 CURVE_COLUMNS = (
@@ -53,9 +62,10 @@ def read_meta_if_any(directory: Path) -> dict[str, Any] | None:
 
 
 def is_finished(meta: dict[str, Any] | None) -> bool:
-    """결과가 '완료'인지 판정하는 유일한 기준: 실행기가 끝에 status와 finished_at을 함께 쓴다.
-    list·status 표시, 실행기의 덮어쓰기 방지, 합치기가 모두 이 함수를 쓴다."""
-    return bool(meta) and meta.get("status") == "finished" and bool(meta.get("finished_at"))
+    """결과 폴더(meta.json) 기준으로 완료인지: 실행기가 끝에 status와 finished_at을 함께 쓴다.
+    list·status의 결과 표시, 실행기의 덮어쓰기 방지, 합치기가 이 함수를 같이 쓴다.
+    (선행 조건은 결과 폴더가 아니라 최종 체크포인트로 판정한다, D-66)"""
+    return bool(meta) and meta.get("status") == META_FINISHED and bool(meta.get("finished_at"))
 
 
 @dataclass(frozen=True)

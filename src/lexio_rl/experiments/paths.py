@@ -23,6 +23,10 @@ ROOT_ENV = "LEXIO_ROOT"
 # Q-16(체크포인트 공유 위치)이 정해지기 전에는 이 환경 변수로 공유 폴더를 가리킬 수 있다 (D-66).
 CHECKPOINT_ENV = "LEXIO_CHECKPOINT_DIR"
 
+# git에 올리는 실행 목록과 결과 폴더의 위치 (저장소 루트 기준). 위치를 바꾸려면 여기만 고친다.
+RUN_LIST_PATH = "experiments/runs.csv"
+RESULTS_PATH = "results"
+
 # 실행 ID와 설정 이름처럼 폴더·파일 이름으로 쓰는 이름의 규칙: 영문·숫자로 시작하고 영문·숫자·-·_·.만.
 SAFE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -69,7 +73,7 @@ class RepoPaths:
 
     @property
     def run_list(self) -> Path:
-        return self.root / "experiments" / "runs.csv"
+        return self.root / RUN_LIST_PATH
 
     @property
     def configs(self) -> Path:
@@ -77,7 +81,7 @@ class RepoPaths:
 
     @property
     def results(self) -> Path:
-        return self.root / "results"
+        return self.root / RESULTS_PATH
 
     @property
     def runs(self) -> Path:

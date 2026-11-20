@@ -4,7 +4,7 @@
 - 실험 값(학습량, 평가 분배 수, 빠른 확인 값 ...)은 **모두 설정 파일에서** 읽는다.
   코드에는 기본값을 두지 않는다. 빠진 값이 있으면 어느 파일에 무엇을 적으면 되는지 알려 주고 멈춘다.
 - 모르는 키(오타 등)가 있으면 멈춘다. `totla_rounds`처럼 잘못 쓴 키가 조용히 무시되는 것을 막는다.
-- `extends = "공통 설정 이름"`을 쓰면 공통 설정을 먼저 읽고 그 위에 이 파일의 값을 덮어쓴다.
+- `extends = "공통 설정 파일 이름"`을 쓰면 그 설정 파일을 먼저 읽고 그 위에 이 파일의 값을 덮어쓴다.
   예: `s1-ppo-base.toml`에 공통 값, `s1-ppo-t3.toml`에는 `extends = "s1-ppo-base"`와 엔트로피 계수만.
 - 설정 이름은 `configs/` 바로 아래 파일만 가리킬 수 있다 (`../` 같은 경로 금지).
 - 평가기는 설정으로 고르지 않는다. 정식 실행은 항상 스펙 2 평가 하네스를 쓰고, 가짜 평가기는
@@ -103,7 +103,7 @@ def _check_keys(table: dict[str, Any], allowed: set[str], where: str) -> None:
 
 
 def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
-    """공통 설정(base) 위에 덮어쓰기. 표(table)는 키 단위로 합치고, 나머지 값은 통째로 바꾼다."""
+    """공통 설정 파일의 값(base) 위에 덮어쓰기. 표(table)는 키 단위로 합치고, 나머지 값은 통째로 바꾼다."""
     merged = dict(base)
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
@@ -132,7 +132,7 @@ def _read_toml(configs_dir: Path, name: str) -> dict[str, Any]:
 
 
 def resolve_extends(configs_dir: Path, name: str) -> tuple[dict[str, Any], tuple[str, ...]]:
-    """extends를 따라가 공통 설정부터 차례로 합친 결과와 그 순서를 돌려준다."""
+    """extends를 따라가 공통 설정 파일부터 차례로 합친 결과와 그 순서를 돌려준다."""
     chain: list[str] = []
     current = name
     layers: list[dict[str, Any]] = []
@@ -227,7 +227,7 @@ def load_config(configs_dir: Path, name: str, *, quick: bool = False) -> Experim
 
 def validate_all_configs(config_names: Iterable[str], configs_dir: Path) -> None:
     """실행 목록이 가리키는 설정 파일을 모두 정식·빠른 확인 두 모드로 읽어 본다 (D-75).
-    하나라도 문제가 있으면 모아서 한 번에 알려 준다. 몇 시간 학습한 뒤에야 다른 설정의 오류를 알게 되는 일을 막는다."""
+    하나라도 문제가 있으면 모아서 한 번에 알려 준다. 몇 시간 학습한 뒤에야 다른 설정 파일의 오류를 알게 되는 일을 막는다."""
     problems = []
     for name in sorted(set(config_names)):
         for quick in (False, True):

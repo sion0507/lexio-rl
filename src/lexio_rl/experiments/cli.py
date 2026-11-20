@@ -27,20 +27,17 @@ from collections.abc import Sequence
 from .aggregate import main_aggregate
 from .checkpoints import CheckpointStore
 from .paths import RepoPaths
-from .config import validate_all_configs
 from .results import is_finished, read_meta_if_any
 from .run_list import (
     STATUS_DONE,
     STATUS_RUNNING,
     STATUS_WAITING,
     RunListError,
-    RunSpec,
     assign,
     find_run,
-    load_run_list,
     set_status,
 )
-from .runner import OWNER_ENV, RunRefusedError, main_run, missing_dependencies
+from .runner import OWNER_ENV, RunRefusedError, load_checked_run_list, main_run, missing_dependencies
 
 # 띄어쓰기 없이·영어로 써도 알아듣게 한다 ("실행 중"은 따옴표가 필요해서 불편하므로).
 STATUS_ALIASES = {
@@ -50,12 +47,6 @@ STATUS_ALIASES = {
 }
 
 
-def _load(paths: RepoPaths) -> list[RunSpec]:
-    runs = load_run_list(paths.run_list)
-    validate_all_configs((r.config for r in runs), paths.configs)
-    return runs
-
-
 def _has_finished_result(paths: RepoPaths, run_id: str) -> bool:
     """results/<ID>/에 완료된 결과가 있는지 (목록의 상태 칸과 별개로 결과 파일 기준)."""
     return is_finished(read_meta_if_any(paths.result_dir(run_id)))
@@ -63,7 +54,7 @@ def _has_finished_result(paths: RepoPaths, run_id: str) -> bool:
 
 def _list_runs(owner: str | None, experiment: str | None, status: str | None) -> int:
     paths = RepoPaths.discover()
-    runs = _load(paths)
+    runs = load_checked_run_list(paths)
     store = CheckpointStore(paths.checkpoint_root())
     wanted_status = STATUS_ALIASES.get(status, status) if status else None
     shown = [
@@ -84,7 +75,7 @@ def _list_runs(owner: str | None, experiment: str | None, status: str | None) ->
 
 def _show_status(run_id: str | None) -> int:
     paths = RepoPaths.discover()
-    runs = _load(paths)
+    runs = load_checked_run_list(paths)
     if run_id is None:
         by_status = Counter(run.status for run in runs)
         by_owner = Counter(run.owner or "(담당 없음)" for run in runs)
@@ -107,7 +98,7 @@ def _show_status(run_id: str | None) -> int:
 
 def _assign(run_id: str, owner: str) -> int:
     paths = RepoPaths.discover()
-    _load(paths)
+    load_checked_run_list(paths)
     updated = assign(paths.run_list, run_id, owner)
     print(f"{updated.run_id}: 담당 {updated.owner}. experiments/runs.csv를 커밋·push해 주세요.")
     print(f"정식 실행 전에 환경 변수 {OWNER_ENV}={updated.owner}를 설정해 두세요.")
@@ -119,7 +110,7 @@ def _set_status(run_id: str, status: str) -> int:
         print(f"[lexio-exp] 상태는 대기 / 실행중 / 완료 중 하나로 적어 주세요: {status}", file=sys.stderr)
         return 2
     paths = RepoPaths.discover()
-    _load(paths)
+    load_checked_run_list(paths)
     updated = set_status(paths.run_list, run_id, STATUS_ALIASES[status])
     print(f"{updated.run_id}: 상태 {updated.status}. experiments/runs.csv를 커밋·push해 주세요.")
     return 0
