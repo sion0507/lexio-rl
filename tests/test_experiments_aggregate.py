@@ -68,6 +68,15 @@ def test_incomplete_or_broken_folders_are_skipped_with_reasons(two_seeds):
     assert {row["n_seeds"] for row in summary} == {"1"}
 
 
+def test_other_spec_record_folders_are_not_listed(two_seeds):
+    """스펙 2의 기록 폴더(results/spec2-smart-freeze/ 등)는 실행 결과가 아니므로 건너뜀 목록에도 안 나온다."""
+    repo = two_seeds
+    (repo.root / "results" / "spec2-smart-freeze").mkdir()
+    (repo.root / "results" / "spec2-smart-freeze" / "README.md").write_text("기록", encoding="utf-8")
+    code, out, _ = repo.cli("aggregate")
+    assert code == 0 and "spec2-smart-freeze" not in out
+
+
 def test_eval_with_missing_column_is_skipped_not_crashing(two_seeds):
     repo = two_seeds
     eval_csv = repo.result("A-tiny-s1") / "eval.csv"

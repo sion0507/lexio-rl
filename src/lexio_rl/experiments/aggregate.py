@@ -23,6 +23,7 @@
 
 import csv
 import math
+import re
 import sys
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -123,6 +124,15 @@ def _check_run_folder(directory: Path) -> tuple[RunResult | None, str | None]:
     return RunResult(directory, meta, rows), None
 
 
+# 실행 ID 모양(D-75: `<experiment>-<config>-s<seed>`). results/에는 스펙 2의 기록 폴더
+# (`spec2-smart-freeze/` 등)도 있으므로, 이 모양이 아니고 meta.json도 없는 폴더는 실행 결과로 보지 않는다.
+_RUN_ID_SHAPE = re.compile(r".+-s\d+")
+
+
+def _is_other_record(directory: Path) -> bool:
+    return not _RUN_ID_SHAPE.fullmatch(directory.name) and not (directory / "meta.json").exists()
+
+
 def collect_results(results_dir: Path) -> tuple[list[RunResult], list[str]]:
     """results/ 아래 폴더를 모두 읽는다. 끝나지 않았거나 파일·열이 빠진 실행은 건너뛰고 이유를 모은다.
 
@@ -132,7 +142,7 @@ def collect_results(results_dir: Path) -> tuple[list[RunResult], list[str]]:
     skipped: list[str] = []
     if not results_dir.is_dir():
         return found, [f"{results_dir} 폴더가 없습니다"]
-    for directory in sorted(p for p in results_dir.iterdir() if p.is_dir()):
+    for directory in sorted(p for p in results_dir.iterdir() if p.is_dir() and not _is_other_record(p)):
         result, reason = _check_run_folder(directory)
         if result is None:
             skipped.append(reason)
