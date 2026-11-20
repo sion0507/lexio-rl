@@ -106,6 +106,25 @@ Random 대 Random, Greedy 대 Random을 먼저 평가한 뒤 Smart 후보마다 
 
 실험 정책은 `lexio_rl.smart_candidates.ExperimentalSmartAgent("A"/"B"/"C"/"D")`, 원본 비교 이름은 `OriginalSmartAgent()`다. 개발·확인 일정은 `lexio_rl.evaluation.DEVELOPMENT_SCHEDULE`, `CONFIRMATION_SCHEDULE`를 `evaluate(..., schedule=...)`에 명시적으로 넘긴다. 생략하면 공식 평가가 그대로 실행된다. 선택 절차와 실험 재현 경계는 [실험 계획](docs/smart-improvement-protocol.md), 실행 commit·시드·원본 CSV·테스트는 [결과 폴더](results/spec2-smart-improvement/)에 있다. 공식 최종 평가는 선택 후 한 번 수행했으며 점수를 보고 재튜닝하지 않았다.
 
+### 실험 실행 체계 (스펙 3)
+
+실행 하나는 `experiments/runs.csv`의 한 줄(실험 × 설정 × 시드)이고, 하이퍼파라미터는 `configs/<설정>.toml`에서 읽는다. 저장소 루트에서 다음 명령을 쓴다.
+
+```sh
+uv run --locked python -m lexio_rl.experiments list                       # 실행 목록과 시작 가능 여부
+uv run --locked python -m lexio_rl.experiments status FAKE-smoke-s0 실행중 --owner 이름   # 담당 표시 후 커밋
+uv run --locked python -m lexio_rl.experiments run FAKE-smoke-s0 --quick  # 빠른 확인 모드 (결과는 runs/quick/)
+uv run --locked python -m lexio_rl.experiments run FAKE-smoke-s0          # 본 실행 (결과는 results/FAKE-smoke-s0/)
+uv run --locked python -m lexio_rl.experiments aggregate                  # results/ 전체를 표와 95% 신뢰구간으로
+```
+
+- 본 실행은 `results/<실행 ID>/`에 `meta.json`, `curve.csv`, `eval.csv`, `eval_deals.csv.gz`를 남기고 실행 목록의 상태를 `완료`로 바꾼다. 결과 폴더와 `experiments/runs.csv`를 커밋·push하면 된다.
+- 중간에 멈추면 같은 명령으로 다시 실행해 마지막 중간 체크포인트부터 이어서 돈다. 처음부터 다시 하려면 `--fresh`.
+- 선행 실행(`depends_on`)의 최종 체크포인트가 없으면 무엇이 먼저 필요한지 알려 주고 학습 전에 멈춘다.
+- 체크포인트는 기본으로 `checkpoints/`(git 제외)에 쓴다. 환경 변수 `LEXIO_CHECKPOINT_DIR`로 공유 폴더를 가리킬 수 있다 (공유 방법은 Q-16).
+- 평가는 스펙 2의 평가 하네스(`lexio_rl.evaluation`)를 부른다. 하네스가 없으면 본 실행은 시작하지 않고, 빠른 확인 모드만 가짜 평가기로 파일 형식을 확인한다.
+- 새 학습 방법은 `lexio_rl.experiments.interfaces.Trainer`를 구현해 `registry.py`의 `TRAINERS`에 등록하고 설정 파일의 `trainer`에 그 이름을 쓴다. 예시는 `fake.py`의 `FakeTrainer`.
+
 ## 문서 작성 규칙
 
 - 결정이 생기면 `docs/decisions.md`에 번호(D-xx)를 붙여 기록하고, 관련 스펙 문서에서 그 번호를 참조한다

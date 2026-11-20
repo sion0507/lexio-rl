@@ -1,0 +1,204 @@
+"""실행 목록 파일 `experiments/runs.csv` 읽기·검사·상태 바꾸기 (05-experiments.md 8절 흐름 1·2번, D-28).
+
+실행 목록의 한 줄 = 실행 하나 = "실험 이름 × 설정 × 시드" 하나다.
+
+열 설명
+| 열 | 예시 | 뜻 |
+| --- | --- | --- |
+| run_id | `S1-PPO-T3-s2` | 실행 ID. 폴더 이름으로도 쓰므로 영문·숫자·`-`·`_`·`.`만 허용 |
+| experiment | `S1-PPO` | 실험 이름. 같은 실험·설정의 여러 시드를 합칠 때 묶는 기준 |
+| config | `s1-ppo-t3` | 설정 파일 이름. `configs/<config>.toml`을 읽음 |
+| seed | `2` | 학습 시드. 평가 하네스 시드 규칙(#9)에 따라 0 이상 2**64 미만 정수만 |
+| owner | `이영경` | 담당자. 시작 전에 적고 커밋해서 두 사람이 같은 실행을 돌리지 않게 함 |
+| status | `대기` | `대기` / `실행 중` / `완료` |
+| depends_on | `S1-best-s1;S2-Oracle-s1` | 먼저 끝나야 하는 실행 ID. 여러 개면 `;`로 구분. 없으면 빈칸 |
+| note | | 자유 메모 |
+
+파일 인코딩은 BOM이 붙은 UTF-8(`utf-8-sig`)로 쓴다. 그래야 Windows 엑셀로 열어도 한글이 안 깨진다.
+읽을 때는 BOM이 있든 없든 모두 읽는다.
+"""
+
+import csv
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+COLUMNS = ("run_id", "experiment", "config", "seed", "owner", "status", "depends_on", "note")
+
+STATUS_WAITING = "대기"
+STATUS_RUNNING = "실행 중"
+STATUS_DONE = "완료"
+STATUSES = (STATUS_WAITING, STATUS_RUNNING, STATUS_DONE)
+
+# 평가 하네스 시드 규칙(#9): 학습 시드는 0 <= seed < 2**64. 그보다 큰 범위는 평가 분배 전용이라 학습에 쓰면 안 됨.
+TRAINING_SEED_LIMIT = 1 << 64
+
+_RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+class RunListError(ValueError):
+    """실행 목록 파일의 내용이 잘못됐을 때 내는 오류. 메시지에 몇 번째 줄인지 적는다."""
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    """실행 목록의 한 줄."""
+
+    run_id: str
+    experiment: str
+    config: str
+    seed: int
+    owner: str = ""
+    status: str = STATUS_WAITING
+    depends_on: tuple[str, ...] = ()
+    note: str = ""
+
+    def to_row(self) -> dict[str, str]:
+        """CSV에 쓸 수 있게 모든 값을 문자열로 바꾼다."""
+        return {
+            "run_id": self.run_id,
+            "experiment": self.experiment,
+            "config": self.config,
+            "seed": str(self.seed),
+            "owner": self.owner,
+            "status": self.status,
+            "depends_on": ";".join(self.depends_on),
+            "note": self.note,
+        }
+
+
+def validate_run_id(run_id: str) -> str:
+    if not _RUN_ID_PATTERN.match(run_id):
+        raise RunListError(
+            f"실행 ID {run_id!r}는 쓸 수 없습니다. 영문·숫자로 시작하고 영문·숫자·-·_·.만 쓰세요."
+        )
+    return run_id
+
+
+def validate_seed(seed: int) -> int:
+    if not 0 <= seed < TRAINING_SEED_LIMIT:
+        raise RunListError(f"학습 시드는 0 이상 2**64 미만이어야 합니다 (평가 하네스 시드 규칙 #9): {seed}")
+    return seed
+
+
+def _parse_row(row: dict[str, str | None], line: int) -> RunSpec:
+    """CSV 한 줄(딕셔너리)을 RunSpec으로 바꾼다. 잘못된 값이 있으면 줄 번호와 함께 알려 준다."""
+
+    def cell(name: str) -> str:
+        return (row.get(name) or "").strip()
+
+    try:
+        run_id = validate_run_id(cell("run_id"))
+        for required in ("experiment", "config", "seed"):
+            if not cell(required):
+                raise RunListError(f"{required} 칸이 비어 있습니다")
+        try:
+            seed = int(cell("seed"))
+        except ValueError:
+            raise RunListError(f"seed는 정수여야 합니다: {cell('seed')!r}") from None
+        status = cell("status") or STATUS_WAITING
+        if status not in STATUSES:
+            raise RunListError(f"status는 {' / '.join(STATUSES)} 중 하나여야 합니다: {status!r}")
+        depends_on = tuple(part.strip() for part in cell("depends_on").split(";") if part.strip())
+        return RunSpec(
+            run_id=run_id,
+            experiment=cell("experiment"),
+            config=cell("config"),
+            seed=validate_seed(seed),
+            owner=cell("owner"),
+            status=status,
+            depends_on=depends_on,
+            note=cell("note"),
+        )
+    except RunListError as exc:
+        raise RunListError(f"실행 목록 {line}번째 줄: {exc}") from None
+
+
+def check_consistency(runs: Sequence[RunSpec]) -> None:
+    """목록 전체를 검사한다: 실행 ID 중복, 없는 선행 실행, 자기 자신이나 순환을 선행으로 둔 경우."""
+    by_id: dict[str, RunSpec] = {}
+    for run in runs:
+        if run.run_id in by_id:
+            raise RunListError(f"실행 ID가 두 번 나옵니다: {run.run_id}")
+        by_id[run.run_id] = run
+
+    for run in runs:
+        for dependency in run.depends_on:
+            if dependency not in by_id:
+                raise RunListError(f"{run.run_id}의 선행 실행 {dependency}가 목록에 없습니다")
+
+    # 순환 검사: A가 B를 기다리고 B가 A를 기다리면 영원히 시작할 수 없음.
+    visiting: set[str] = set()
+    finished: set[str] = set()
+
+    def visit(run_id: str, chain: tuple[str, ...]) -> None:
+        if run_id in finished:
+            return
+        if run_id in visiting:
+            loop = " → ".join((*chain, run_id))
+            raise RunListError(f"선행 실행이 순환합니다: {loop}")
+        visiting.add(run_id)
+        for dependency in by_id[run_id].depends_on:
+            visit(dependency, (*chain, run_id))
+        visiting.discard(run_id)
+        finished.add(run_id)
+
+    for run in runs:
+        visit(run.run_id, ())
+
+
+def load_run_list(path: Path) -> list[RunSpec]:
+    """실행 목록 파일을 읽고 검사한 뒤 RunSpec 목록으로 돌려준다."""
+    if not path.is_file():
+        raise FileNotFoundError(f"실행 목록 파일이 없습니다: {path}")
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        missing = [column for column in ("run_id", "experiment", "config", "seed") if column not in (reader.fieldnames or ())]
+        if missing:
+            raise RunListError(f"실행 목록에 필요한 열이 없습니다: {', '.join(missing)}")
+        # 첫 줄은 열 이름이므로 데이터는 2번째 줄부터 시작한다. 빈 줄은 건너뛴다.
+        runs = [
+            _parse_row(row, line)
+            for line, row in enumerate(reader, start=2)
+            if any((value or "").strip() for value in row.values() if isinstance(value, str))
+        ]
+    check_consistency(runs)
+    return runs
+
+
+def save_run_list(path: Path, runs: Iterable[RunSpec]) -> None:
+    """실행 목록을 파일에 쓴다. 쓰다가 컴퓨터가 꺼져도 원래 파일이 망가지지 않게
+    임시 파일에 다 쓴 뒤 한 번에 바꿔치기한다."""
+    runs = list(runs)
+    check_consistency(runs)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=COLUMNS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(run.to_row() for run in runs)
+    temporary.replace(path)
+
+
+def find_run(runs: Sequence[RunSpec], run_id: str) -> RunSpec:
+    for run in runs:
+        if run.run_id == run_id:
+            return run
+    raise KeyError(f"실행 목록에 {run_id}가 없습니다. experiments/runs.csv를 확인하세요.")
+
+
+def set_status(path: Path, run_id: str, status: str, *, owner: str | None = None) -> RunSpec:
+    """한 실행의 상태(그리고 원하면 담당자)를 바꿔 파일에 저장하고, 바뀐 줄을 돌려준다."""
+    if status not in STATUSES:
+        raise RunListError(f"status는 {' / '.join(STATUSES)} 중 하나여야 합니다: {status!r}")
+    runs = load_run_list(path)
+    updated = None
+    for index, run in enumerate(runs):
+        if run.run_id == run_id:
+            updated = replace(run, status=status, owner=run.owner if owner is None else owner)
+            runs[index] = updated
+    if updated is None:
+        raise KeyError(f"실행 목록에 {run_id}가 없습니다")
+    save_run_list(path, runs)
+    return updated
