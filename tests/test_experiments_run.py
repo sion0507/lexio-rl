@@ -364,3 +364,13 @@ def test_rerun_of_finished_run_repairs_run_list_status(repo, monkeypatch):
     code, out, _ = repo.cli("run", "A-tiny-s0")
     assert code == 0 and "이미 끝났습니다" in out
     assert status_of(repo, "A-tiny-s0") == "완료"
+
+
+def test_dependency_final_left_as_old_is_restored_before_use(repo, monkeypatch):
+    install_stub_harness(monkeypatch)
+    repo.cli("run", "A-tiny-s0")
+    run_dir = repo.checkpoints("A-tiny-s0")
+    (run_dir / "final").rename(run_dir / "final.old")              # 선행 실행이 바꿔치기 도중 꺼진 상황
+    code, _, err = repo.cli("run", "B-tiny-s0")
+    assert code == 0, err
+    assert (run_dir / "final" / "progress.json").is_file() and not (run_dir / "final.old").exists()

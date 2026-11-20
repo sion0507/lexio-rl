@@ -260,7 +260,7 @@ class _Session:
         where = self.result_dir.relative_to(self.paths.root) if self.result_dir.is_relative_to(self.paths.root) else self.result_dir
         _say(f"{self.run.run_id}: 완료. 결과: {where}")
         if self.official:
-            _say("결과 폴더와 experiments/runs.csv를 커밋·push하면 팀원이 합칠 수 있습니다.")
+            _say(f"결과 폴더와 {RUN_LIST_PATH}를 커밋·push하면 팀원이 합칠 수 있습니다.")
         return RunOutcome(self.run.run_id, self.result_dir, rounds_done)
 
 
@@ -298,7 +298,9 @@ def run_experiment(
             git["dirty_paths"].append(f"{RUN_LIST_PATH} ({run_id} 줄)")
         check_clean(git, allow_dirty=allow_dirty)
 
-    # 4. 검사를 통과했으니 저장 도중 꺼진 체크포인트를 복구한다 (선행 실행의 것도)
+    # 4. 검사를 통과했으니 저장 도중 꺼진 체크포인트를 복구한다.
+    #    선행 실행의 최종 체크포인트가 `final.old`로만 남아 있어도 선행 판정(read_progress)은 통과하므로,
+    #    학습기에 넘길 `final/` 폴더가 실제로 있도록 그것도 함께 되돌려 놓는다.
     for target in (run_id, *run.depends_on):
         for note in store.recover(target):
             _say(f"{target}: {note}")

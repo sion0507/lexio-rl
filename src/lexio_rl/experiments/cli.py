@@ -26,7 +26,7 @@ from collections.abc import Sequence
 
 from .aggregate import main_aggregate
 from .checkpoints import CheckpointStore
-from .paths import RepoPaths
+from .paths import RUN_LIST_PATH, RepoPaths
 from .results import is_finished, read_meta_if_any
 from .run_list import (
     STATUS_DONE,
@@ -100,7 +100,7 @@ def _assign(run_id: str, owner: str) -> int:
     paths = RepoPaths.discover()
     load_checked_run_list(paths)
     updated = assign(paths.run_list, run_id, owner)
-    print(f"{updated.run_id}: 담당 {updated.owner}. experiments/runs.csv를 커밋·push해 주세요.")
+    print(f"{updated.run_id}: 담당 {updated.owner}. {RUN_LIST_PATH}를 커밋·push해 주세요.")
     print(f"정식 실행 전에 환경 변수 {OWNER_ENV}={updated.owner}를 설정해 두세요.")
     return 0
 
@@ -112,7 +112,7 @@ def _set_status(run_id: str, status: str) -> int:
     paths = RepoPaths.discover()
     load_checked_run_list(paths)
     updated = set_status(paths.run_list, run_id, STATUS_ALIASES[status])
-    print(f"{updated.run_id}: 상태 {updated.status}. experiments/runs.csv를 커밋·push해 주세요.")
+    print(f"{updated.run_id}: 상태 {updated.status}. {RUN_LIST_PATH}를 커밋·push해 주세요.")
     return 0
 
 
@@ -137,7 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     setting.add_argument("status", help="대기 / 실행중 / 완료")
 
     run = commands.add_parser("run", help="실행 하나를 돌린다")
-    run.add_argument("run_id", help="experiments/runs.csv의 run_id")
+    run.add_argument("run_id", help=f"{RUN_LIST_PATH}의 run_id")
     run.add_argument("--quick", action="store_true", help="빠른 확인 모드 (몇 분 안에 끝남, 결과는 runs/quick/)")
     run.add_argument("--fresh", action="store_true", help="이어서 돌리지 않고 처음부터 (이전 미완료 결과는 runs/로 옮겨 둠)")
     run.add_argument("--allow-dirty", action="store_true", help="커밋 안 한 변경이 있어도 정식 실행 (meta.json에 기록)")

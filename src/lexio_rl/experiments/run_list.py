@@ -24,7 +24,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .paths import SAFE_NAME_PATTERN
+from .paths import RUN_LIST_PATH, SAFE_NAME_PATTERN
 
 COLUMNS = ("run_id", "experiment", "config", "seed", "owner", "status", "depends_on", "note")
 
@@ -197,7 +197,7 @@ def find_run(runs: Sequence[RunSpec], run_id: str) -> RunSpec:
     for run in runs:
         if run.run_id == run_id:
             return run
-    raise KeyError(f"실행 목록에 {run_id}가 없습니다. experiments/runs.csv를 확인하세요.")
+    raise KeyError(f"실행 목록에 {run_id}가 없습니다. {RUN_LIST_PATH}를 확인하세요.")
 
 
 def _update(path: Path, run_id: str, **changes: str) -> RunSpec:
