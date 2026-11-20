@@ -8,7 +8,7 @@ total_rounds = 200        # 총 학습 라운드 수. 실제 값은 Q-09에서 �
 eval_interval = 100       # 몇 라운드마다 학습 곡선용 평가를 할지
 
 [evaluation]
-opponents = ["Random"]    # 지금은 스펙 2의 Random만 있음. Greedy·Smart가 생기면 추가
+opponents = ["Random", "Greedy", "Smart"]    # 스펙 2의 세 상대 (Smart는 D-73의 SmartD-v1)
 curve_deals = 5           # 학습 중 평가: 분배 5개 × 좌석 3 = 15라운드
 final_deals = 20          # 최종 평가: 분배 20개 × 좌석 3 = 60라운드 (본 실험은 3334, D-11)
 

@@ -128,7 +128,7 @@ uv run --locked python -m lexio_rl.experiments aggregate                  # resu
 - 선행 실행(`depends_on`)의 최종 체크포인트가 없으면 무엇이 먼저 필요한지 알려 주고 학습 전에 멈춘다.
 - 체크포인트는 기본으로 `checkpoints/`(git 제외)에 쓴다. 환경 변수 `LEXIO_CHECKPOINT_DIR`로 공유 폴더를 가리킬 수 있다 (공유 방법은 Q-16).
 - 평가는 스펙 2의 평가 하네스(`lexio_rl.evaluation`)를 부른다. 하네스가 없으면 정식 실행은 시작하지 않고, 빠른 확인 모드만 가짜 평가기로 파일 형식을 확인한다 (D-65).
-- `SMOKE-rule-random-smoke-s0`는 학습 없이 Random 봇을 평가만 하는 스모크 실행이다. 하네스가 합쳐진 뒤 실행 체계와 하네스가 실제 파일까지 맞물리는지 확인한다.
+- `SMOKE-rule-random-smoke-s0`는 학습 없이 Random 봇을 평가만 하는 스모크 실행이다. 실행 체계와 하네스가 실제 파일까지 맞물리는지 확인한다.
 - 새 학습 방법은 `lexio_rl.experiments.interfaces.Trainer`를 구현해 `registry.py`의 `TRAINERS`에 등록하고 설정 파일의 `trainer`에 그 이름을 쓴다. 예시는 `fake.py`의 `FakeTrainer`.
 
 ## 문서 작성 규칙

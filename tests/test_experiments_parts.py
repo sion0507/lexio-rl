@@ -2,7 +2,6 @@
 
 import csv
 import gzip
-import importlib.util
 import io
 
 import pytest
@@ -75,9 +74,8 @@ def without_timing(path):
     return [row[:-1] for row in csv.reader(io.StringIO(raw.decode("utf-8")))]
 
 
-@pytest.mark.skipif(importlib.util.find_spec("lexio_rl.evaluation") is None, reason="스펙 2 평가 하네스(#9)가 아직 main에 없음")
 def test_real_harness_through_adapter(tmp_path):
-    """#9가 합쳐지면 실제 하네스로 같은 입력 → 같은 파일인지 확인한다."""
+    """실제 하네스(#9)로 같은 입력 → 같은 파일인지 확인한다."""
     from lexio_rl.experiments.evaluation_adapter import HarnessEvaluator
     from lexio_rl.experiments.registry import resolve_opponent
 

@@ -8,7 +8,7 @@ total_rounds = 0          # 학습 없음
 eval_interval = 1         # 학습이 없어 쓰이지 않지만 값은 적어야 함 (코드 기본값 없음)
 
 [evaluation]
-opponents = ["Random"]    # Greedy·Smart가 생기면 추가
+opponents = ["Random", "Greedy", "Smart"]    # 스펙 2의 세 상대 (Smart는 D-73의 SmartD-v1)
 curve_deals = 2
 final_deals = 10
 

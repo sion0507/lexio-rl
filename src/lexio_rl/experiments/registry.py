@@ -9,7 +9,7 @@
 
 평가 상대 (스펙 2가 만든 것)
     OPPONENTS의 이름은 평가 하네스가 eval.csv에 적는 상대 이름(agent.name)과 같게 둔다.
-    Greedy·Smart는 스펙 2(#10·#11)에서 구현되면 바로 쓸 수 있다.
+    Random·Greedy·Smart 모두 스펙 2(#9·#10·#11)에서 구현됐다. Smart는 D-73으로 동결된 SmartD-v1이다.
 """
 
 import importlib

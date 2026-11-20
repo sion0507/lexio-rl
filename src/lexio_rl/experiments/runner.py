@@ -18,7 +18,7 @@
 - 설정 파일의 [quick] 값으로 아주 작게 돌린다 (몇 분 안에 결과 파일까지)
 - 결과·로그·체크포인트를 git에 안 올라가는 runs/quick/ 아래에 둔다. 실행 목록 상태를 바꾸지 않는다
 - 담당자·커밋 검사를 하지 않는다 (새 컴퓨터에서 설치 확인용)
-- 스펙 2 하네스가 아직 없으면 가짜 평가기를 쓴다 (숫자는 가짜, 파일 형식 확인용)
+- 빠른 확인 모드에서 스펙 2 하네스를 불러올 수 없으면 가짜 평가기를 쓴다 (숫자는 가짜, 파일 형식 확인용)
 """
 
 import os
@@ -185,7 +185,7 @@ def choose_evaluator(config: ExperimentConfig) -> tuple[Evaluator, str]:
         return FakeEvaluator(), EVALUATOR_FAKE
     raise RunRefusedError(
         "스펙 2의 평가 하네스(lexio_rl.evaluation)가 없어 정식 실행을 시작할 수 없습니다. "
-        "#9가 main에 합쳐진 뒤 실행하거나 --quick으로 확인만 하세요."
+        "main을 받아 설치(uv sync)를 확인하거나 --quick으로 확인만 하세요."
     )
 
 

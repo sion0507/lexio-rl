@@ -3,8 +3,9 @@
 - 임시 저장소는 `바탕 화면 (복사본)/lexio rl`처럼 한글·공백·괄호가 든 경로에 만들고 `git init` 후 커밋한다.
   실제 팀원 컴퓨터(OneDrive 바탕 화면)와 같은 조건에서 경로·git 검사가 도는지 확인하기 위함.
 - 테스트는 명령줄 진입점 `cli.main([...])`을 호출하고, 종료 코드·출력 메시지·생긴 파일을 확인한다.
-- 스펙 2 하네스(#9)가 아직 main에 없으므로, 같은 함수 모양(`evaluate`)을 가진 작은 대역을
+- 실행 체계 자체를 빠르게 시험하려고, 스펙 2 하네스와 같은 함수 모양(`evaluate`)을 가진 작은 대역을
   `lexio_rl.evaluation`·`lexio_rl.agents` 이름으로 끼워 넣는다. 대역은 실제로 라운드를 진행한다.
+  실제 하네스·동결 Smart와 맞물리는지는 test_spec2_main_integration.py가 대역 없이 확인한다.
 """
 
 import csv
@@ -228,6 +229,6 @@ def install_stub_harness(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def hide_harness(monkeypatch: pytest.MonkeyPatch) -> None:
-    """하네스가 없는 상황을 만든다 (#9가 합쳐진 뒤에도 '없을 때' 동작을 시험할 수 있게)."""
+    """하네스가 없는 상황을 만든다 (하네스가 main에 있어도 '없을 때' 동작을 시험할 수 있게)."""
     monkeypatch.setattr("lexio_rl.experiments.runner.harness_available", lambda: False)
     monkeypatch.setattr("lexio_rl.experiments.evaluation_adapter.harness_available", lambda: False)
