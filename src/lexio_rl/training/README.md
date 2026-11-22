@@ -1,0 +1,64 @@
+# Spec 4-1: shared scorer + Monte Carlo Q
+
+This branch ports Issue #24 onto the **current main branch** after Spec 2 and 3
+were merged, and leaves the existing game, SmartD-v1 and runner logic untouched.
+
+## Shared neural-network contract for PPO, SARSA and Q-learning
+
+`training/network.py` provides:
+
+- `encode_observation(obs) -> (hand_ids, public_tensor)`. `hand_ids` is a
+  length-1 to length-12 integer vector of *own tiles only*, `public_tensor`
+  is a 381-dimensional float32 vector of the environment's observable fields.
+- `encode_action(action) -> Tensor` returns an 85-dimensional float32 vector.
+- `LexioActionScorer(dim=256, heads=4)` contains the 2-layer tile-set attention
+  state encoder and action encoder for all four algorithms.
+- `model.score_actions(state, list_of_legal_action_tensors) -> scores`: score
+  each legal action, variable-length list supported. Pass its scores as PPO
+  logits into softmax over legal actions, or use argmax for Q-based agents.
+- `model(states, actions) -> Tensor[batch]`: predict selected-action Q scores.
+- `model.state_embedding(states) -> Tensor[batch, dim]` and
+  `model.state_value(states) -> Tensor[batch]` support the PPO value head.
+
+All players should use *identical model dimensions and architecture*, reward
+normalization and decision features. The model never receives hidden hands.
+
+## MC Q API and experiment integration
+
+`MonteCarloQTrainer(context)` implements Spec 3's Trainer contract:
+`train(num_rounds)`, `save(directory)`, `load(directory)`,
+`agent_factory()`. Each three-player self-play round uses one model across
+three seats; each seat's every action gets that seat's terminal normalized
+reward. The training target is **not** an incremental reward, and no target
+network is required for MC Q. Replay is recent-decision FIFO, update is MSE
+on sampled decisions.
+
+Use `configs/mc-q-smoke.toml` and
+`SMOKE-mc-q-smoke-s0` *for integration only*. The settings in that file are
+not pre-registered Q-09 / Q-18 research settings.
+
+On macOS Apple Silicon:
+```sh
+uv sync --locked --extra cpu
+uv run --locked --extra cpu pytest -q
+uv run --locked --extra cpu python -m lexio_rl.experiments run SMOKE-mc-q-smoke-s0 --quick --fresh
+```
+
+On a Linux or Windows CPU machine, the same `cpu` extra uses the official
+PyTorch CPU wheel. NVIDIA machines can use `--extra cu132` (driver support
+required). Without either extra, the lightweight rule engine can install
+without PyTorch; MC Q cannot run.
+
+## Acceptance / safety
+
+- Do not merge until `uv.lock` includes PyTorch 2.15 and the CPU CI test
+  passes. No part of this branch modifies `main` until reviewed/merged.
+- Spec 2 must be the approved, frozen SmartD-v1; train/evaluate against its
+  **real** evaluation harness, not Spec 3's fake evaluator.
+- Compare a resumed 1+1 round run against an uninterrupted 2-round run.
+  Save model, optimizer, replay buffer, Python/Torch RNG and exploration
+  progress, not just network weights.
+- PPO/SARSA/Q-learning owners should confirm this network API before using it.
+- Final Q-method hyperparameters, planned rounds and seed count must be
+  fixed in decisions before full tuning. This smoke test is **not** a
+  statistical performance estimate.
