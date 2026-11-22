@@ -72,7 +72,7 @@ class MonteCarloQTrainer:
         options = context.options
         required = {
             "model_dim", "attention_heads", "learning_rate", "buffer_capacity",
-            "batch_size", "updates_per_round", "planned_rounds",
+            "batch_size", "updates_per_round",
             "epsilon_start", "epsilon_end", "decay_fraction",
         }
         missing = sorted(required.difference(options))
@@ -80,6 +80,13 @@ class MonteCarloQTrainer:
             raise ValueError(
                 "MC Q requires explicit [trainer_options] values: " + ", ".join(missing)
             )
+        if "planned_rounds" in options:
+            raise ValueError(
+                "planned_rounds is not a trainer option: the epsilon schedule uses the "
+                "run's total_rounds (D-79). Remove it from [trainer_options]"
+            )
+        if context.total_rounds is None or context.total_rounds < 0:
+            raise ValueError("MC Q requires the run's total_rounds from the Spec 3 runner")
         self.device = torch.device(context.device)
         self.rng = Random(context.seed)
         torch.manual_seed(context.seed % (1 << 63))
@@ -93,12 +100,12 @@ class MonteCarloQTrainer:
         self.capacity = int(options["buffer_capacity"])
         self.batch_size = int(options["batch_size"])
         self.updates_per_round = int(options["updates_per_round"])
-        self.planned_rounds = int(options["planned_rounds"])
+        self.planned_rounds = int(context.total_rounds)
         self.epsilon_start = float(options["epsilon_start"])
         self.epsilon_end = float(options["epsilon_end"])
         self.decay_fraction = float(options["decay_fraction"])
         if (
-            min(self.capacity, self.batch_size, self.updates_per_round, self.planned_rounds) <= 0
+            min(self.capacity, self.batch_size, self.updates_per_round) <= 0
             or not 0 <= self.epsilon_start <= 1
             or not 0 <= self.epsilon_end <= 1
             or not 0 < self.decay_fraction <= 1
@@ -110,9 +117,9 @@ class MonteCarloQTrainer:
 
     @property
     def epsilon(self) -> float:
-        fraction = min(
-            1.0, self.rounds_trained / (self.planned_rounds * self.decay_fraction)
-        )
+        """Linear decay over decay_fraction of this run's total_rounds, then constant."""
+        window = self.planned_rounds * self.decay_fraction
+        fraction = 1.0 if window <= 0 else min(1.0, self.rounds_trained / window)
         return self.epsilon_start + fraction * (self.epsilon_end - self.epsilon_start)
 
     def _training_action(self, observation: Observation, actions: Sequence[Action]) -> Action:
