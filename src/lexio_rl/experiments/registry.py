@@ -21,6 +21,7 @@ from .interfaces import AgentFactory, TrainerFactory
 TRAINERS: dict[str, str | TrainerFactory] = {
     "fake": "lexio_rl.experiments.fake:FakeTrainer",
     "rule_bot": "lexio_rl.experiments.rule_bot:RuleBotTrainer",
+    "mc_q": "lexio_rl.training.mc_q:MonteCarloQTrainer",
     # 스펙 4에서 추가:
     # "ppo": "lexio_rl.training.ppo:PPOTrainer",
     # "mc_q": "lexio_rl.training.value_based:MonteCarloQTrainer",
