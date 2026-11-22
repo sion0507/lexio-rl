@@ -1,0 +1,33 @@
+name: MC Q learning-performance pilot
+
+on:
+  push:
+    branches: [24-mcq-performance-benchmark]
+  workflow_dispatch:
+  pull_request:
+    branches: [24-mcq-main-integration]
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked Python 3.13 / CPU PyTorch
+        run: uv sync --locked --extra cpu
+      - name: Baseline and learning checkpoints (two seeds, 20 fixed deals)
+        run: uv run --locked --extra cpu python scripts/benchmark_mc_q.py --seeds 11 23 --checkpoints 0 100 500 1000 --deals 20 --out runs/quick/mcq-benchmark
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mcq-performance-pilot
+          path: runs/quick/mcq-benchmark/
+          if-no-files-found: warn
