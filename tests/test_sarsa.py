@@ -284,13 +284,14 @@ def test_spec3_run_id_recovers_sarsa_after_interruption(repo, monkeypatch):
         "[quick]\ntotal_rounds = 4\neval_interval = 2",
     )
     assert "[quick]\ntotal_rounds = 4\neval_interval = 2" in config
-    repo.write("configs/sarsa-resume-smoke.toml", config)
+    for config_name in ("sarsa-continuous-smoke", "sarsa-resumed-smoke"):
+        repo.write(f"configs/{config_name}.toml", config)
 
-    full_id = "SMOKE-sarsa-full-s17"
-    resume_id = "SMOKE-sarsa-resume-s17"
+    full_id = "SMOKE-sarsa-continuous-smoke-s17"
+    resume_id = "SMOKE-sarsa-resumed-smoke-s17"
     repo.write_runs([
-        (full_id, "SMOKE", "sarsa-resume-smoke", 17, "rjqhd123", ""),
-        (resume_id, "SMOKE", "sarsa-resume-smoke", 17, "rjqhd123", ""),
+        (full_id, "SMOKE", "sarsa-continuous-smoke", 17, "rjqhd123", ""),
+        (resume_id, "SMOKE", "sarsa-resumed-smoke", 17, "rjqhd123", ""),
     ])
 
     code, _, err = repo.cli("run", full_id, "--quick", "--fresh")
