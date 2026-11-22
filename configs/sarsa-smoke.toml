@@ -1,0 +1,29 @@
+# Development smoke only: Q-09 and Q-18 are NOT frozen research settings.
+trainer = "sarsa"
+num_players = 3
+total_rounds = 100
+eval_interval = 50
+
+[evaluation]
+opponents = ["Random", "Greedy", "Smart"]
+curve_deals = 2
+final_deals = 10
+
+[trainer_options]
+learning_rate = 0.0001
+model_dim = 256
+attention_heads = 4
+batch_size = 16
+buffer_capacity = 256
+updates_per_round = 1
+target_update_interval = 2
+planned_rounds = 100
+epsilon_start = 1.0
+epsilon_end = 0.05
+decay_fraction = 0.30
+
+[quick]
+total_rounds = 2
+eval_interval = 1
+curve_deals = 1
+final_deals = 1

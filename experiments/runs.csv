@@ -4,3 +4,4 @@ FAKE-fake-smoke-s1,FAKE,fake-smoke,1,,대기,,실행 체계 확인용 (가짜 �
 FAKE-next-fake-smoke-s0,FAKE-next,fake-smoke,0,,대기,FAKE-fake-smoke-s0,선행 실행 확인 예시: FAKE-fake-smoke-s0의 최종 체크포인트가 있어야 시작함
 SMOKE-rule-random-smoke-s0,SMOKE,rule-random-smoke,0,,대기,,규칙 기반 봇 평가만 하는 스모크 (#15). 스펙 2 하네스 필요
 SMOKE-mc-q-smoke-s0,SMOKE,mc-q-smoke,0,이주원,대기,,Spec 4-1 integration smoke only; not research training
+SMOKE-sarsa-smoke-s0,SMOKE,sarsa-smoke,0,rjqhd123,대기,,Spec 4-3 development smoke only; Q-09/Q-18 not frozen
