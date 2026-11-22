@@ -126,3 +126,13 @@ def test_evaluation_harness_with_real_frozen_smart(tmp_path):
     assert metrics[0].rounds == 6
     assert (tmp_path / "evaluation" / "eval.csv").is_file()
     assert (tmp_path / "evaluation" / "eval_deals.csv.gz").is_file()
+
+
+def test_missing_trainer_options_are_rejected(tmp_path):
+    """Research settings must come from config, never implicit code defaults."""
+    from dataclasses import replace
+
+    context = small_context(tmp_path)
+    incomplete = replace(context, options={"model_dim": 32})
+    with pytest.raises(ValueError, match="explicit"):
+        MonteCarloQTrainer(incomplete)
