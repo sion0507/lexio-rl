@@ -24,7 +24,6 @@ TRAINERS: dict[str, str | TrainerFactory] = {
     "mc_q": "lexio_rl.training.mc_q:MonteCarloQTrainer",
     # 스펙 4에서 추가:
     # "ppo": "lexio_rl.training.ppo:PPOTrainer",
-    # "mc_q": "lexio_rl.training.value_based:MonteCarloQTrainer",
     # "sarsa": "lexio_rl.training.value_based:SarsaTrainer",
     # "q_learning": "lexio_rl.training.value_based:QLearningTrainer",
 }

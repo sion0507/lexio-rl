@@ -2,13 +2,13 @@ name: Spec 4-1 MC Q integration
 
 on:
   push:
-    branches: [24-mcq-main-integration]
+    branches: [main]
   workflow_dispatch:
   pull_request:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   mcq:
@@ -19,22 +19,8 @@ jobs:
       MKL_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: 24-mcq-main-integration
-          persist-credentials: true
       - uses: astral-sh/setup-uv@v6
-      - name: Resolve and lock Python 3.13 / PyTorch dependency matrix
-        run: uv lock
-      - name: Commit generated lockfile to integration branch only
-        if: github.event_name == 'push'
-        run: |
-          if ! git diff --quiet -- uv.lock; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add uv.lock
-            git commit -m "chore: lock PyTorch CPU/CUDA dependencies for Spec 4-1"
-            git push origin HEAD:24-mcq-main-integration
-          fi
+      # D-53: the committed uv.lock is the source of truth; --locked fails if it is stale.
       - name: Install locked CPU Torch and repository tests
         run: uv sync --locked --extra cpu
       - name: Run complete repository tests
