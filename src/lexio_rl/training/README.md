@@ -62,3 +62,11 @@ without PyTorch; MC Q cannot run.
 - Final Q-method hyperparameters, planned rounds and seed count must be
   fixed in decisions before full tuning. This smoke test is **not** a
   statistical performance estimate.
+
+## GitHub CI verification
+
+The integration workflow `.github/workflows/mcq-integration.yml` validates
+Python 3.13 with the frozen SmartD-v1 harness, creates the CPU/CUDA lockfile
+and checks both the complete repository tests and a real two-round MC Q smoke.
+A fresh **push** to this isolated branch runs `uv lock` and commits the
+resolved `uv.lock` there; the PR build validates but never writes to main.
