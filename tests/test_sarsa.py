@@ -259,3 +259,96 @@ def test_nonfinite_scores_and_targets_are_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(trainer, "_targets", lambda batch: torch.full((len(batch),), float("inf")))
     with pytest.raises(FloatingPointError, match="not finite"):
         trainer._update()
+
+
+def test_spec3_run_id_recovers_sarsa_after_interruption(repo, monkeypatch):
+    """Real runner -> latest checkpoint -> restart must match uninterrupted SARSA.
+
+    Unlike the trainer-only resume test, this exercises the experiment run ID,
+    checkpoint store, runner metadata, retained learning curve and real harness.
+    It does not use a fake evaluator or alter the official results namespace.
+    """
+    import csv
+    import json
+
+    from lexio_rl.experiments.registry import TRAINERS
+    from lexio_rl.training.sarsa import SarsaTrainer
+
+    root = Path(__file__).resolve().parents[1]
+    config = (root / "configs/sarsa-smoke.toml").read_text(encoding="utf-8")
+    # Preserve the production runner and genuine frozen Smart evaluation while
+    # keeping the integration test inexpensive (4 rounds, 32-dim common scorer).
+    config = config.replace("model_dim = 256", "model_dim = 32")
+    config = config.replace(
+        "[quick]\ntotal_rounds = 2\neval_interval = 1",
+        "[quick]\ntotal_rounds = 4\neval_interval = 2",
+    )
+    assert "[quick]\ntotal_rounds = 4\neval_interval = 2" in config
+    repo.write("configs/sarsa-resume-smoke.toml", config)
+
+    full_id = "SMOKE-sarsa-full-s17"
+    resume_id = "SMOKE-sarsa-resume-s17"
+    repo.write_runs([
+        (full_id, "SMOKE", "sarsa-resume-smoke", 17, "rjqhd123", ""),
+        (resume_id, "SMOKE", "sarsa-resume-smoke", 17, "rjqhd123", ""),
+    ])
+
+    code, _, err = repo.cli("run", full_id, "--quick", "--fresh")
+    assert code == 0, err
+
+    class InterruptAfterFirstCheckpoint(SarsaTrainer):
+        def train(self, num_rounds):
+            if self.rounds_trained == 2:
+                raise KeyboardInterrupt("Simulated termination after latest checkpoint")
+            return super().train(num_rounds)
+
+    # The crash is injected before the second chunk; the first chunk has
+    # already been saved by the actual CheckpointStore.
+    monkeypatch.setitem(TRAINERS, "sarsa", InterruptAfterFirstCheckpoint)
+    code, _, _ = repo.cli("run", resume_id, "--quick", "--fresh")
+    assert code == 130
+    quick = repo.root / "runs" / "quick"
+    interrupted_meta = json.loads((quick / resume_id / "meta.json").read_text(encoding="utf-8"))
+    assert interrupted_meta["status"] == "interrupted"
+    resume_checkpoints = quick / "checkpoints" / resume_id
+    latest_progress = json.loads(
+        (resume_checkpoints / "latest" / "progress.json").read_text(encoding="utf-8")
+    )
+    assert latest_progress["rounds_done"] == 2
+    assert (resume_checkpoints / "latest" / "sarsa.pt").is_file()
+    assert not (resume_checkpoints / "final").exists()
+
+    # Resume with the actual registered SARSA trainer, not the throwing subclass.
+    monkeypatch.setitem(TRAINERS, "sarsa", SarsaTrainer)
+    code, output, err = repo.cli("run", resume_id, "--quick")
+    assert code == 0, err
+    assert "중간 체크포인트에서 이어서" in output
+    resumed_meta = json.loads((quick / resume_id / "meta.json").read_text(encoding="utf-8"))
+    assert resumed_meta["status"] == "finished"
+    assert resumed_meta["evaluator"] == "harness"
+    assert resumed_meta["rounds_done"] == 4
+    assert any(entry["rounds"] == 2 for entry in resumed_meta["resumed"])
+
+    # The actual runner must recover all SARSA state, not merely finish.
+    snapshots = [
+        torch.load(quick / "checkpoints" / run_id / "final" / "sarsa.pt", weights_only=True)
+        for run_id in (full_id, resume_id)
+    ]
+    equal_nested(*snapshots)
+    assert snapshots[1]["rounds_trained"] == 4
+    assert snapshots[1]["updates_done"] == 4
+    assert snapshots[1]["target_syncs"] == 2
+
+    def csv_rows(run_id, filename):
+        with (quick / run_id / filename).open(encoding="utf-8", newline="") as file:
+            return list(csv.DictReader(file))
+
+    assert csv_rows(full_id, "curve.csv") == csv_rows(resume_id, "curve.csv")
+    assert {int(row["rounds"]) for row in csv_rows(resume_id, "curve.csv")} == {0, 2, 4}
+    for left, right in zip(
+        csv_rows(full_id, "eval.csv"), csv_rows(resume_id, "eval.csv"), strict=True
+    ):
+        # Wall-clock decision times are not a deterministic performance metric.
+        assert {k: v for k, v in left.items() if "time" not in k} == {
+            k: v for k, v in right.items() if "time" not in k
+        }
