@@ -83,3 +83,46 @@ def test_checkpoint_restores_weights_buffer_and_rng(tmp_path):
     old_stats = old.train(1)
     resumed_stats = resumed.train(1)
     assert old_stats["mc_q_loss"] == pytest.approx(resumed_stats["mc_q_loss"], abs=1e-6)
+
+
+def test_checkpoint_resume_matches_uninterrupted_training(tmp_path):
+    """A two-round uninterrupted run must match a 1+1 resumed run on CPU."""
+    context = small_context(tmp_path, seed=17)
+    continuous = MonteCarloQTrainer(context)
+    continuous.train(2)
+
+    first_chunk = MonteCarloQTrainer(context)
+    first_chunk.train(1)
+    directory = tmp_path / "resume-checkpoint"
+    first_chunk.save(directory)
+    restarted = MonteCarloQTrainer(context)
+    restarted.load(directory)
+    restarted.train(1)
+
+    assert restarted.rounds_trained == continuous.rounds_trained == 2
+    assert restarted.updates_done == continuous.updates_done
+    assert restarted.rng.getstate() == continuous.rng.getstate()
+    assert len(restarted.buffer) == len(continuous.buffer)
+    assert [item.target for item in restarted.buffer] == [
+        item.target for item in continuous.buffer
+    ]
+    for key, weight in continuous.model.state_dict().items():
+        assert torch.allclose(weight, restarted.model.state_dict()[key], atol=1e-7, rtol=0), key
+
+
+def test_evaluation_harness_with_real_frozen_smart(tmp_path):
+    """Unlike a fake evaluator, this actually plays seat-rotated games."""
+    from lexio_rl.agents import SmartAgent
+    from lexio_rl.evaluation import evaluate
+
+    trainer = MonteCarloQTrainer(small_context(tmp_path, seed=3))
+    trainer.train(1)
+    metrics = evaluate(
+        trainer.agent_factory(), [SmartAgent], tmp_path / "evaluation",
+        num_players=3, num_deals=2,
+    )
+    assert len(metrics) == 1
+    assert metrics[0].opponent == "Smart"
+    assert metrics[0].rounds == 6
+    assert (tmp_path / "evaluation" / "eval.csv").is_file()
+    assert (tmp_path / "evaluation" / "eval_deals.csv.gz").is_file()
