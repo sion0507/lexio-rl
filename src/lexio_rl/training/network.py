@@ -60,7 +60,7 @@ class LexioActionScorer(nn.Module):
             d_model=dim, nhead=heads, dim_feedforward=dim * 2,
             dropout=0.0, batch_first=True, activation="gelu",
         )
-        self.hand_attention = nn.TransformerEncoder(layer, num_layers=2)
+        self.hand_attention = nn.TransformerEncoder(layer, num_layers=2, enable_nested_tensor=False)
         self.public_mlp = self._mlp(PUBLIC_DIM, dim)
         self.state_mlp = self._mlp(2 * dim, dim)
         self.action_mlp = self._mlp(ACTION_DIM, dim)
