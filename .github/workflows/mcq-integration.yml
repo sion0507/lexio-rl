@@ -4,6 +4,8 @@ on:
   push:
     branches: [24-mcq-main-integration]
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: write
@@ -24,6 +26,7 @@ jobs:
       - name: Resolve and lock Python 3.13 / PyTorch dependency matrix
         run: uv lock
       - name: Commit generated lockfile to integration branch only
+        if: github.event_name == 'push'
         run: |
           if ! git diff --quiet -- uv.lock; then
             git config user.name "github-actions[bot]"
