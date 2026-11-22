@@ -23,6 +23,7 @@
 
 import csv
 import math
+import re
 import sys
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -31,7 +32,7 @@ from pathlib import Path
 from statistics import mean, stdev
 
 from .paths import RepoPaths
-from .results import META_FILE, read_curve, read_eval, read_meta
+from .results import EVALUATOR_HARNESS, CurvePoint, is_finished, missing_result_files, read_curve, read_meta
 
 # t분포의 97.5% 지점 (양쪽 95% 신뢰구간용). 자유도 1~30. SciPy 없이 쓰려고 표로 둔다.
 _T_975 = (
@@ -84,25 +85,79 @@ class RunResult:
     eval_rows: list[dict[str, str]]
 
 
+class AggregateError(ValueError):
+    """합치면 틀린 숫자가 나오는 상황(같은 시드 중복 등)이라 표를 만들지 않을 때 내는 오류."""
+
+
+# eval.csv에 꼭 있어야 하는 열 (스펙 2 하네스가 쓰는 열)
+EVAL_REQUIRED_COLUMNS = ("opponent", "rounds", "mean_score", "score_std", "win_rate", "decision_time_seconds")
+META_REQUIRED_KEYS = ("run_id", "experiment", "config_name", "seed", "finished_at")
+
+
+def _check_run_folder(directory: Path) -> tuple[RunResult | None, str | None]:
+    """폴더 하나가 합칠 수 있는 완료 결과인지 검사한다. (결과, 건너뛴 이유) 중 하나를 돌려준다."""
+    missing = missing_result_files(directory)
+    if missing:
+        return None, f"{directory.name}: 결과 파일 없음 ({', '.join(missing)})"
+    meta = read_meta(directory)
+    lacking = [key for key in META_REQUIRED_KEYS if not meta.get(key) and meta.get(key) != 0]
+    if not is_finished(meta) or lacking:
+        why = f"status={meta.get('status')}" + (f", 빈 항목: {', '.join(lacking)}" if lacking else "")
+        return None, f"{directory.name}: 완료되지 않은 실행 ({why})"
+    # 빠른 확인 모드·가짜 평가 결과가 results/에 복사돼 들어와도 정식 결과로 합치지 않는다 (D-65, D-78)
+    if meta.get("evaluator") != EVALUATOR_HARNESS or meta.get("config", {}).get("quick"):
+        return None, f"{directory.name}: 정식 실행 결과가 아님 (evaluator={meta.get('evaluator')}, quick={meta.get('config', {}).get('quick')})"
+    with (directory / "eval.csv").open(encoding="utf-8", newline="") as file:
+        reader = csv.DictReader(file)
+        absent = [column for column in EVAL_REQUIRED_COLUMNS if column not in (reader.fieldnames or ())]
+        rows = list(reader)
+    if absent:
+        return None, f"{directory.name}: eval.csv에 필요한 열이 없음 ({', '.join(absent)})"
+    if not rows:
+        return None, f"{directory.name}: eval.csv가 비어 있음"
+    try:
+        for row in rows:
+            for column in EVAL_REQUIRED_COLUMNS[1:]:
+                float(row[column])
+    except ValueError as exc:
+        return None, f"{directory.name}: eval.csv에 숫자가 아닌 값이 있음 ({exc})"
+    return RunResult(directory, meta, rows), None
+
+
+# 실행 ID 모양(D-75: `<experiment>-<config>-s<seed>`). results/에는 스펙 2의 기록 폴더
+# (`spec2-smart-freeze/` 등)도 있으므로, 이 모양이 아니고 meta.json도 없는 폴더는 실행 결과로 보지 않는다.
+_RUN_ID_SHAPE = re.compile(r".+-s\d+")
+
+
+def _is_other_record(directory: Path) -> bool:
+    return not _RUN_ID_SHAPE.fullmatch(directory.name) and not (directory / "meta.json").exists()
+
+
 def collect_results(results_dir: Path) -> tuple[list[RunResult], list[str]]:
-    """results/ 아래 폴더를 모두 읽는다. 끝나지 않았거나 파일이 빠진 실행은 건너뛰고 이유를 모은다."""
+    """results/ 아래 폴더를 모두 읽는다. 끝나지 않았거나 파일·열이 빠진 실행은 건너뛰고 이유를 모은다.
+
+    같은 (실험, 설정, 시드)가 두 번 나오면 표본 수가 부풀려지므로 표를 만들지 않고 멈춘다.
+    """
     found: list[RunResult] = []
     skipped: list[str] = []
     if not results_dir.is_dir():
         return found, [f"{results_dir} 폴더가 없습니다"]
-    for directory in sorted(p for p in results_dir.iterdir() if p.is_dir()):
-        if not (directory / META_FILE).is_file():
-            skipped.append(f"{directory.name}: meta.json 없음")
-            continue
-        meta = read_meta(directory)
-        if meta.get("status") != "finished":
-            skipped.append(f"{directory.name}: 아직 끝나지 않음 (status={meta.get('status')})")
-            continue
-        rows = read_eval(directory)
-        if not rows:
-            skipped.append(f"{directory.name}: eval.csv 없음")
-            continue
-        found.append(RunResult(directory, meta, rows))
+    for directory in sorted(p for p in results_dir.iterdir() if p.is_dir() and not _is_other_record(p)):
+        result, reason = _check_run_folder(directory)
+        if result is None:
+            skipped.append(reason)
+        else:
+            found.append(result)
+
+    seen: dict[tuple[str, str, int], str] = {}
+    duplicates = []
+    for result in found:
+        key = (result.meta["experiment"], result.meta["config_name"], int(result.meta["seed"]))
+        if key in seen:
+            duplicates.append(f"{key[0]}/{key[1]} 시드 {key[2]}: {seen[key]}, {result.directory.name}")
+        seen.setdefault(key, result.directory.name)
+    if duplicates:
+        raise AggregateError("같은 실험·설정·시드의 결과가 두 번 있습니다. 하나만 남긴 뒤 다시 합치세요:\n  - " + "\n  - ".join(duplicates))
     return found, skipped
 
 
@@ -146,8 +201,6 @@ def summary_rows(results: Iterable[RunResult]) -> list[dict[str, str]]:
     rows = []
     for (experiment, config, opponent), items in sorted(groups.items()):
         seeds = [seed for seed, _, _ in items]
-        if len(set(seeds)) != len(seeds):
-            print(f"[lexio-exp] 주의: {experiment}/{config}에 같은 시드가 두 번 있습니다: {seeds}", file=sys.stderr)
         score = confidence_interval([score for _, score, _ in items])
         win = confidence_interval([win for _, _, win in items])
         rows.append({
@@ -168,19 +221,25 @@ def summary_rows(results: Iterable[RunResult]) -> list[dict[str, str]]:
 
 
 def curve_rows(results: Iterable[RunResult]) -> list[dict[str, str]]:
-    """학습 곡선을 같은 (실험, 설정, 상대, 라운드 수)끼리 시드 평균낸다."""
-    groups: dict[tuple[str, str, str, int], list[float]] = defaultdict(list)
+    """학습 곡선을 같은 (실험, 설정, 상대, 라운드 수)끼리 시드 평균낸다. 점수·승률·belief 정확도를 모두 남긴다."""
+    groups: dict[tuple[str, str, str, int], list[CurvePoint]] = defaultdict(list)
     for result in results:
         meta = result.meta
         for point in read_curve(result.directory):
-            groups[(meta["experiment"], meta["config_name"], point.opponent, point.rounds)].append(point.mean_score)
+            groups[(meta["experiment"], meta["config_name"], point.opponent, point.rounds)].append(point)
     rows = []
-    for (experiment, config, opponent, rounds), scores in sorted(groups.items()):
-        interval = confidence_interval(scores)
+    for (experiment, config, opponent, rounds), points in sorted(groups.items()):
+        score = confidence_interval([p.mean_score for p in points])
+        win = confidence_interval([p.win_rate for p in points])
+        accuracies = [p.belief_accuracy for p in points if p.belief_accuracy is not None]
+        accuracy = confidence_interval(accuracies) if len(accuracies) == len(points) else None
         rows.append({
             "experiment": experiment, "config": config, "opponent": opponent, "rounds": str(rounds),
-            "n_seeds": str(interval.n), "mean_score": _fmt(interval.mean),
-            "ci95_half_width": _fmt(interval.half_width),
+            "n_seeds": str(score.n),
+            "mean_score": _fmt(score.mean), "mean_score_ci95_half_width": _fmt(score.half_width),
+            "win_rate": _fmt(win.mean), "win_rate_ci95_half_width": _fmt(win.half_width),
+            "belief_accuracy": _fmt(accuracy.mean) if accuracy else "",
+            "belief_accuracy_ci95_half_width": _fmt(accuracy.half_width) if accuracy else "",
         })
     return rows
 
@@ -216,7 +275,11 @@ SUMMARY_COLUMNS = (
     "experiment", "config", "opponent", "n_seeds", "seeds", "mean_score", "seed_std",
     "ci95_low", "ci95_high", "ci95_half_width", "win_rate", "win_rate_ci95_half_width",
 )
-CURVE_SUMMARY_COLUMNS = ("experiment", "config", "opponent", "rounds", "n_seeds", "mean_score", "ci95_half_width")
+CURVE_SUMMARY_COLUMNS = (
+    "experiment", "config", "opponent", "rounds", "n_seeds",
+    "mean_score", "mean_score_ci95_half_width", "win_rate", "win_rate_ci95_half_width",
+    "belief_accuracy", "belief_accuracy_ci95_half_width",
+)
 
 
 def aggregate(results_dir: Path, out_dir: Path) -> tuple[list[dict[str, str]], list[str]]:
@@ -232,8 +295,13 @@ def aggregate(results_dir: Path, out_dir: Path) -> tuple[list[dict[str, str]], l
 
 def main_aggregate(out: str | None) -> int:
     paths = RepoPaths.discover()
-    out_dir = Path(out) if out else paths.runs / "aggregate"
-    summary, skipped = aggregate(paths.results, out_dir)
+    # 상대 경로는 명령을 친 폴더가 아니라 저장소 루트 기준 (paths.py 규칙)
+    out_dir = paths.resolve_user_path(out) if out else paths.runs / "aggregate"
+    try:
+        summary, skipped = aggregate(paths.results, out_dir)
+    except AggregateError as exc:
+        print(f"[lexio-exp] 합칠 수 없습니다: {exc}", file=sys.stderr)
+        return 2
     print(markdown_table(summary))
     for reason in skipped:
         print(f"[lexio-exp] 건너뜀: {reason}")

@@ -1,0 +1,22 @@
+# 규칙 기반 봇을 학습 없이 평가만 한 번 돌리는 스모크 설정 파일 (#15).
+# 실행 체계와 스펙 2 평가 하네스가 실제로 맞물리는지 확인하는 용도입니다.
+# total_rounds = 0이라 학습은 하지 않고, 학습 곡선에 0라운드 점 하나와 최종 평가만 남습니다.
+
+trainer = "rule_bot"      # 규칙 기반 봇을 그대로 평가받는 "학습기" (rule_bot.py)
+num_players = 3
+total_rounds = 0          # 학습 없음
+eval_interval = 1         # 학습이 없어 쓰이지 않지만 값은 적어야 함 (코드 기본값 없음)
+
+[evaluation]
+opponents = ["Random", "Greedy", "Smart"]    # 스펙 2의 세 상대 (Smart는 D-73의 SmartD-v1)
+curve_deals = 2
+final_deals = 10
+
+[trainer_options]
+bot = "Random"            # 평가받을 봇 이름. registry.py의 OPPONENTS 이름 중 하나
+
+[quick]
+total_rounds = 0
+eval_interval = 1
+curve_deals = 1
+final_deals = 1

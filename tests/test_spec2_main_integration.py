@@ -1,15 +1,19 @@
-"""Spec 2 compatibility tests; the merged Spec 3 implementation is unchanged."""
+"""스펙 2(평가 하네스·동결 Smart)와 스펙 3(실행 체계)이 main에서 실제로 맞물리는지 확인한다.
+
+다른 스펙 3 테스트는 빠르게 돌리려고 하네스 대역(experiment_repo.install_stub_harness)을 쓴다.
+여기서는 대역 없이 실제 `lexio_rl.evaluation`과 D-73의 SmartD-v1으로 정식 실행을 끝까지 돌린다.
+"""
 
 import csv
 import gzip
+import tomllib
 from pathlib import Path
 
+from experiment_repo import OWNER
+
 from lexio_rl.agents import SmartAgent
-from lexio_rl.experiments.evaluation_adapter import HarnessEvaluator
-from lexio_rl.experiments.paths import RepoPaths
 from lexio_rl.experiments.registry import resolve_opponent
-from lexio_rl.experiments.results import missing_result_files, read_meta
-from lexio_rl.experiments.runner import run_experiment
+from lexio_rl.experiments.results import EVALUATOR_HARNESS, missing_result_files, read_meta
 
 
 def test_existing_registry_resolves_production_smart():
@@ -18,25 +22,31 @@ def test_existing_registry_resolves_production_smart():
     assert factory().variant == "D" and factory().name == "Smart"
 
 
-def test_main_runner_smoke_uses_real_harness_and_production_smart(tmp_path: Path):
-    (tmp_path / "src/lexio_rl").mkdir(parents=True)
-    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
-    (tmp_path / "configs").mkdir()
-    (tmp_path / "experiments").mkdir()
-    (tmp_path / "configs/tiny.toml").write_text(
-        'trainer = "fake"\ntotal_rounds = 2\neval_interval = 1\n'
-        '[evaluation]\nopponents = ["Random", "Greedy", "Smart"]\n'
-        'curve_deals = 1\nfinal_deals = 2\nevaluator = "harness"\n', encoding="utf-8"
+def test_formal_run_uses_real_harness_and_production_smart(repo):
+    repo.write(
+        "configs/three.toml",
+        'extends = "tiny-base"\ntotal_rounds = 2\neval_interval = 1\n'
+        '[evaluation]\nopponents = ["Random", "Greedy", "Smart"]\n',
     )
-    (tmp_path / "experiments/runs.csv").write_text(
-        "run_id,experiment,config,seed,owner,status,depends_on,note\n"
-        "SMART-smoke,SMART,tiny,0,,대기,,\n", encoding="utf-8-sig"
-    )
-    outcome = run_experiment("SMART-smoke", paths=RepoPaths(tmp_path), evaluator=HarnessEvaluator())
-    assert outcome.rounds_done == 2
-    assert missing_result_files(outcome.result_dir) == []
-    assert read_meta(outcome.result_dir)["status"] == "finished"
-    with (outcome.result_dir / "eval.csv").open(encoding="utf-8", newline="") as source:
+    repo.write_runs([("SMART-three-s0", "SMART", "three", 0, OWNER, "")])
+    repo.commit("세 상대 설정")
+
+    code, _, err = repo.cli("run", "SMART-three-s0")
+    assert code == 0, err
+    result = repo.result("SMART-three-s0")
+    assert missing_result_files(result) == []
+    meta = read_meta(result)
+    assert meta["status"] == "finished" and meta["evaluator"] == EVALUATOR_HARNESS
+    with (result / "eval.csv").open(encoding="utf-8", newline="") as source:
         assert [row["opponent"] for row in csv.DictReader(source)] == ["Random", "Greedy", "Smart"]
-    with gzip.open(outcome.result_dir / "eval_deals.csv.gz", "rt", encoding="utf-8", newline="") as source:
-        assert len(list(csv.DictReader(source))) == 18
+    with gzip.open(result / "eval_deals.csv.gz", "rt", encoding="utf-8", newline="") as source:
+        assert len(list(csv.DictReader(source))) == 3 * 2 * 3     # 상대 3 × 분배 2 × 좌석 3
+
+
+def test_committed_configs_name_all_three_spec2_opponents():
+    """저장소의 설정 파일이 스펙 2의 세 상대를 모두 평가 상대로 쓴다 (05-experiments.md 3절, D-19)."""
+    configs = Path(__file__).resolve().parents[1] / "configs"
+    for path in sorted(configs.glob("*.toml")):
+        opponents = tomllib.loads(path.read_text(encoding="utf-8")).get("evaluation", {}).get("opponents")
+        if opponents is not None:
+            assert opponents == ["Random", "Greedy", "Smart"], path.name

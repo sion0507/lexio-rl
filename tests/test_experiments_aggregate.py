@@ -1,86 +1,129 @@
-"""스펙 3-6: 합치기 스크립트와 명령줄."""
+"""스펙 3 `aggregate` 명령: 완료된 결과만 합치고, 틀린 숫자가 나올 상황이면 멈춘다."""
 
 import csv
+import json
 import math
-from pathlib import Path
+import shutil
 
 import pytest
 
-from lexio_rl.experiments import cli
-from lexio_rl.experiments.aggregate import aggregate, confidence_interval, t_critical
-from lexio_rl.experiments.results import CurvePoint, write_curve, write_meta
+from experiment_repo import install_stub_harness
+from lexio_rl.experiments.aggregate import confidence_interval, t_critical
 
 
-def fake_result(results: Path, run_id: str, experiment: str, seed: int, scores: dict[str, float], status: str = "finished") -> None:
-    """예시 결과 폴더 하나를 손으로 만든다."""
-    directory = results / run_id
-    write_meta(directory, {
-        "run_id": run_id, "experiment": experiment, "config_name": "cfg", "seed": seed,
-        "owner": "", "status": status, "total_train_seconds": 1.0, "device": "cpu", "git": {"commit": "abc"},
-    })
-    with (directory / "eval.csv").open("w", encoding="utf-8", newline="") as file:
-        writer = csv.writer(file, lineterminator="\n")
-        writer.writerow(("agent", "opponent", "rounds", "mean_score", "score_std", "win_rate", "decision_time_seconds"))
-        for opponent, score in scores.items():
-            writer.writerow(("X", opponent, 30, score, 1.0, 0.5, 0.001))
-    write_curve(directory, [CurvePoint(0, "Smart", 3, score / 2, 1.0, 0.5) for score in scores.values()][:1])
+def read_table(path):
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file))
 
 
-def test_t_critical_values_and_interval_formula() -> None:
-    assert t_critical(2) == 4.303 and t_critical(4) == 2.776 and t_critical(100) == 1.96
+@pytest.fixture
+def two_seeds(repo, monkeypatch):
+    install_stub_harness(monkeypatch)
+    for run_id in ("A-tiny-s0", "A-tiny-s1"):
+        assert repo.cli("run", run_id)[0] == 0
+    return repo
+
+
+def test_aggregate_writes_tables_relative_to_repo_root(two_seeds, monkeypatch, tmp_path):
+    repo = two_seeds
+    monkeypatch.chdir(tmp_path)                       # 저장소 밖에서 실행해도
+    code, out, err = repo.cli("aggregate", "--out", "표 (합본)")
+    assert code == 0, err
+    out_dir = repo.root / "표 (합본)"                  # --out은 저장소 루트 기준
+    summary = read_table(out_dir / "summary.csv")
+    rows = {row["opponent"]: row for row in summary}
+    assert set(rows) == {"Random", "Smart"}
+    assert rows["Random"]["n_seeds"] == "2" and rows["Random"]["seeds"] == "0;1"
+    assert rows["Random"]["ci95_half_width"]
+    assert len(read_table(out_dir / "per_run.csv")) == 4
+    assert "| A | tiny | Random | 2 |" in (out_dir / "summary.md").read_text(encoding="utf-8")
+
+
+def test_curves_keep_score_win_rate_and_belief_columns(two_seeds):
+    repo = two_seeds
+    assert repo.cli("aggregate")[0] == 0
+    curves = read_table(repo.root / "runs" / "aggregate" / "curves.csv")
+    assert {row["rounds"] for row in curves} == {"0", "2", "4", "6"}
+    first = curves[0]
+    for column in ("mean_score", "mean_score_ci95_half_width", "win_rate", "win_rate_ci95_half_width", "belief_accuracy"):
+        assert column in first
+    assert first["n_seeds"] == "2" and first["belief_accuracy"] == ""
+
+
+def test_incomplete_or_broken_folders_are_skipped_with_reasons(two_seeds):
+    repo = two_seeds
+    unfinished = repo.result("A-tiny-s1") / "meta.json"
+    meta = json.loads(unfinished.read_text(encoding="utf-8"))
+    meta.update(status="running", finished_at=None)
+    unfinished.write_text(json.dumps(meta), encoding="utf-8")
+    missing = repo.root / "results" / "X-missing-s0"
+    missing.mkdir()
+    (missing / "meta.json").write_text("{}", encoding="utf-8")
+
+    code, out, _ = repo.cli("aggregate")
+    assert code == 0
+    assert "건너뜀: A-tiny-s1: 완료되지 않은 실행" in out
+    assert "건너뜀: X-missing-s0: 결과 파일 없음 (curve.csv, eval.csv, eval_deals.csv.gz)" in out
+    summary = read_table(repo.root / "runs" / "aggregate" / "summary.csv")
+    assert {row["n_seeds"] for row in summary} == {"1"}
+
+
+def test_other_spec_record_folders_are_not_listed(two_seeds):
+    """스펙 2의 기록 폴더(results/spec2-smart-freeze/ 등)는 실행 결과가 아니므로 건너뜀 목록에도 안 나온다."""
+    repo = two_seeds
+    (repo.root / "results" / "spec2-smart-freeze").mkdir()
+    (repo.root / "results" / "spec2-smart-freeze" / "README.md").write_text("기록", encoding="utf-8")
+    code, out, _ = repo.cli("aggregate")
+    assert code == 0 and "spec2-smart-freeze" not in out
+
+
+def test_eval_with_missing_column_is_skipped_not_crashing(two_seeds):
+    repo = two_seeds
+    eval_csv = repo.result("A-tiny-s1") / "eval.csv"
+    lines = eval_csv.read_text(encoding="utf-8").splitlines()
+    eval_csv.write_text("\n".join(line.rsplit(",", 1)[0] for line in lines) + "\n", encoding="utf-8")
+    code, out, _ = repo.cli("aggregate")
+    assert code == 0
+    assert "A-tiny-s1: eval.csv에 필요한 열이 없음 (decision_time_seconds)" in out
+
+
+def test_duplicate_seed_stops_aggregation(two_seeds):
+    repo = two_seeds
+    shutil.copytree(repo.result("A-tiny-s0"), repo.root / "results" / "A-tiny-s0-copy")
+    code, _, err = repo.cli("aggregate")
+    assert code == 2
+    assert "A/tiny 시드 0" in err and "A-tiny-s0-copy" in err
+    assert not (repo.root / "runs" / "aggregate" / "summary.csv").exists()
+
+
+def test_aggregate_without_results_is_empty_not_an_error(repo):
+    code, out, _ = repo.cli("aggregate")
+    assert code == 0 and "합칠 결과가 없습니다" in out
+
+
+# ---------------------------------------------------------------- 신뢰구간 계산 (D-11, D-29)
+
+
+def test_t_table_matches_known_values():
+    assert t_critical(1) == 12.706 and t_critical(2) == 4.303 and t_critical(4) == 2.776
+    assert t_critical(30) == 2.042 and t_critical(100) == 1.96
+    with pytest.raises(ValueError):
+        t_critical(0)
+
+
+def test_confidence_interval_formula():
     interval = confidence_interval([1.0, 2.0, 3.0])
-    assert interval.mean == 2.0 and interval.std == 1.0
+    assert interval.n == 3 and interval.mean == 2.0 and interval.std == 1.0
     assert math.isclose(interval.half_width, 4.303 / math.sqrt(3))
     single = confidence_interval([5.0])
     assert single.half_width is None and single.low is None
 
 
-def test_aggregate_groups_seeds_and_skips_unfinished_runs(tmp_path: Path) -> None:
-    results = tmp_path / "results"
-    fake_result(results, "A-s0", "A", 0, {"Smart": 1.0, "Random": 10.0})
-    fake_result(results, "A-s1", "A", 1, {"Smart": 2.0, "Random": 12.0})
-    fake_result(results, "A-s2", "A", 2, {"Smart": 3.0, "Random": 14.0})
-    fake_result(results, "B-s0", "B", 0, {"Smart": -1.0})
-    fake_result(results, "C-s0", "C", 0, {"Smart": 99.0}, status="running")
-    (results / "empty").mkdir()
-
-    summary, skipped = aggregate(results, tmp_path / "out")
-    by_key = {(row["experiment"], row["opponent"]): row for row in summary}
-    smart = by_key[("A", "Smart")]
-    assert (smart["n_seeds"], smart["seeds"], smart["mean_score"]) == ("3", "0;1;2", "2.0000")
-    assert float(smart["ci95_half_width"]) == pytest.approx(4.303 / math.sqrt(3), abs=1e-4)
-    assert by_key[("B", "Smart")]["ci95_low"] == ""        # 시드 1개면 신뢰구간 빈칸
-    assert ("C", "Smart") not in by_key
-    assert any("C-s0" in reason for reason in skipped) and any("empty" in reason for reason in skipped)
-
-    out = tmp_path / "out"
-    assert {p.name for p in out.iterdir()} == {"per_run.csv", "summary.csv", "curves.csv", "summary.md"}
-    with (out / "per_run.csv").open(encoding="utf-8-sig") as file:
-        assert len(list(csv.DictReader(file))) == 7          # A 3시드 × 2상대 + B 1
-    with (out / "curves.csv").open(encoding="utf-8-sig") as file:
-        curve = [row for row in csv.DictReader(file) if row["experiment"] == "A"]
-    assert curve[0]["n_seeds"] == "3"
-    assert "| A | cfg | Smart | 3 |" in (out / "summary.md").read_text(encoding="utf-8")
-
-
-def test_cli_quick_run_list_status_and_aggregate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    from test_experiments_runner import make_repo
-
-    paths = make_repo(tmp_path)
-    monkeypatch.setenv("LEXIO_ROOT", str(paths.root))
-    monkeypatch.delenv("LEXIO_CHECKPOINT_DIR", raising=False)
-
-    assert cli.main(["status", "A-s1", "실행중", "--owner", "이영경"]) == 0
-    assert cli.main(["status", "A-s1", "끝"]) == 2
-    assert cli.main(["run", "A-s1", "--quick"]) == 0
-    assert (paths.runs / "quick" / "A-s1" / "eval.csv").is_file()
-    assert cli.main(["run", "B-s0"]) == 2                     # 선행 실행 A-s0이 아직 없음
-    assert "A-s0" in capsys.readouterr().err
-    assert cli.main(["run", "nothing"]) == 2
-
-    capsys.readouterr()
-    assert cli.main(["list"]) == 0
-    listing = capsys.readouterr().out
-    assert "A-s1" in listing and "이영경" in listing and "대기: A-s0" in listing
-    assert cli.main(["aggregate"]) == 0
-    assert (paths.runs / "aggregate" / "summary.csv").is_file()
+def test_quick_results_copied_into_results_are_not_aggregated(two_seeds):
+    repo = two_seeds
+    assert repo.cli("run", "C-tiny-s0", "--quick")[0] == 0
+    shutil.copytree(repo.root / "runs" / "quick" / "C-tiny-s0", repo.root / "results" / "C-tiny-s0", ignore=shutil.ignore_patterns("logs"))
+    code, out, _ = repo.cli("aggregate")
+    assert code == 0
+    assert "건너뜀: C-tiny-s0: 정식 실행 결과가 아님" in out
+    assert {row["experiment"] for row in read_table(repo.root / "runs" / "aggregate" / "summary.csv")} == {"A"}

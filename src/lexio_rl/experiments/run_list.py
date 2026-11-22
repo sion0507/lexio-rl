@@ -5,10 +5,10 @@
 열 설명
 | 열 | 예시 | 뜻 |
 | --- | --- | --- |
-| run_id | `S1-PPO-T3-s2` | 실행 ID. 폴더 이름으로도 쓰므로 영문·숫자·`-`·`_`·`.`만 허용 |
+| run_id | `S1-PPO-s1-ppo-t3-s2` | 실행 ID. 반드시 `<experiment>-<config>-s<seed>` 모양 (D-75). 폴더 이름으로도 씀 |
 | experiment | `S1-PPO` | 실험 이름. 같은 실험·설정의 여러 시드를 합칠 때 묶는 기준 |
-| config | `s1-ppo-t3` | 설정 파일 이름. `configs/<config>.toml`을 읽음 |
-| seed | `2` | 학습 시드. 평가 하네스 시드 규칙(#9)에 따라 0 이상 2**64 미만 정수만 |
+| config | `s1-ppo-t3` | 설정 파일 이름. `configs/<config>.toml`을 읽음. 목록을 읽는 명령은 모든 설정 파일을 읽어 검사함 (`config.validate_all_configs`) |
+| seed | `2` | 학습 시드. D-74에 따라 0 이상 2**64 미만 정수만 |
 | owner | `이영경` | 담당자. 시작 전에 적고 커밋해서 두 사람이 같은 실행을 돌리지 않게 함 |
 | status | `대기` | `대기` / `실행 중` / `완료` |
 | depends_on | `S1-best-s1;S2-Oracle-s1` | 먼저 끝나야 하는 실행 ID. 여러 개면 `;`로 구분. 없으면 빈칸 |
@@ -19,10 +19,13 @@
 """
 
 import csv
-import re
+import io
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+
+from ..evaluation import TRAINING_SEED_LIMIT
+from .paths import RUN_LIST_PATH, SAFE_NAME_PATTERN
 
 COLUMNS = ("run_id", "experiment", "config", "seed", "owner", "status", "depends_on", "note")
 
@@ -31,10 +34,8 @@ STATUS_RUNNING = "실행 중"
 STATUS_DONE = "완료"
 STATUSES = (STATUS_WAITING, STATUS_RUNNING, STATUS_DONE)
 
-# 평가 하네스 시드 규칙(#9): 학습 시드는 0 <= seed < 2**64. 그보다 큰 범위는 평가 분배 전용이라 학습에 쓰면 안 됨.
-TRAINING_SEED_LIMIT = 1 << 64
-
-_RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+# D-63·D-74: 학습 시드는 0 <= seed < 2**64. 기준값은 평가 하네스와 같은 상수 하나를 쓴다.
+# 평가 분배(2**256 이상)·Smart 개발·확인 분배(2**512·2**768)와 겹치지 않게 하는 경계다.
 
 
 class RunListError(ValueError):
@@ -69,16 +70,21 @@ class RunSpec:
 
 
 def validate_run_id(run_id: str) -> str:
-    if not _RUN_ID_PATTERN.match(run_id):
+    if not SAFE_NAME_PATTERN.match(run_id):
         raise RunListError(
             f"실행 ID {run_id!r}는 쓸 수 없습니다. 영문·숫자로 시작하고 영문·숫자·-·_·.만 쓰세요."
         )
     return run_id
 
 
+def expected_run_id(experiment: str, config: str, seed: int) -> str:
+    """실행 ID 규칙 (D-75): 이름만 보고도 어떤 실험·설정·시드인지 알 수 있게 한다."""
+    return f"{experiment}-{config}-s{seed}"
+
+
 def validate_seed(seed: int) -> int:
     if not 0 <= seed < TRAINING_SEED_LIMIT:
-        raise RunListError(f"학습 시드는 0 이상 2**64 미만이어야 합니다 (평가 하네스 시드 규칙 #9): {seed}")
+        raise RunListError(f"학습 시드는 0 이상 2**64 미만이어야 합니다 (D-74): {seed}")
     return seed
 
 
@@ -101,6 +107,9 @@ def _parse_row(row: dict[str, str | None], line: int) -> RunSpec:
         if status not in STATUSES:
             raise RunListError(f"status는 {' / '.join(STATUSES)} 중 하나여야 합니다: {status!r}")
         depends_on = tuple(part.strip() for part in cell("depends_on").split(";") if part.strip())
+        expected = expected_run_id(cell("experiment"), cell("config"), seed)
+        if run_id != expected:
+            raise RunListError(f"실행 ID는 <experiment>-<config>-s<seed> 모양이어야 합니다: {run_id!r} 대신 {expected!r}")
         return RunSpec(
             run_id=run_id,
             experiment=cell("experiment"),
@@ -152,17 +161,21 @@ def load_run_list(path: Path) -> list[RunSpec]:
     """실행 목록 파일을 읽고 검사한 뒤 RunSpec 목록으로 돌려준다."""
     if not path.is_file():
         raise FileNotFoundError(f"실행 목록 파일이 없습니다: {path}")
-    with path.open(encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file)
-        missing = [column for column in ("run_id", "experiment", "config", "seed") if column not in (reader.fieldnames or ())]
-        if missing:
-            raise RunListError(f"실행 목록에 필요한 열이 없습니다: {', '.join(missing)}")
-        # 첫 줄은 열 이름이므로 데이터는 2번째 줄부터 시작한다. 빈 줄은 건너뛴다.
-        runs = [
-            _parse_row(row, line)
-            for line, row in enumerate(reader, start=2)
-            if any((value or "").strip() for value in row.values() if isinstance(value, str))
-        ]
+    return parse_run_list(path.read_text(encoding="utf-8-sig"))
+
+
+def parse_run_list(text: str) -> list[RunSpec]:
+    """실행 목록 내용(문자열)을 검사해 RunSpec 목록으로 바꾼다. 커밋된 목록(git show)을 읽을 때도 쓴다."""
+    reader = csv.DictReader(io.StringIO(text.removeprefix("\ufeff"), newline=""))
+    missing = [column for column in ("run_id", "experiment", "config", "seed") if column not in (reader.fieldnames or ())]
+    if missing:
+        raise RunListError(f"실행 목록에 필요한 열이 없습니다: {', '.join(missing)}")
+    # 첫 줄은 열 이름이므로 데이터는 2번째 줄부터 시작한다. 빈 줄은 건너뛴다.
+    runs = [
+        _parse_row(row, line)
+        for line, row in enumerate(reader, start=2)
+        if any((value or "").strip() for value in row.values() if isinstance(value, str))
+    ]
     check_consistency(runs)
     return runs
 
@@ -185,20 +198,32 @@ def find_run(runs: Sequence[RunSpec], run_id: str) -> RunSpec:
     for run in runs:
         if run.run_id == run_id:
             return run
-    raise KeyError(f"실행 목록에 {run_id}가 없습니다. experiments/runs.csv를 확인하세요.")
+    raise KeyError(f"실행 목록에 {run_id}가 없습니다. {RUN_LIST_PATH}를 확인하세요.")
 
 
-def set_status(path: Path, run_id: str, status: str, *, owner: str | None = None) -> RunSpec:
-    """한 실행의 상태(그리고 원하면 담당자)를 바꿔 파일에 저장하고, 바뀐 줄을 돌려준다."""
-    if status not in STATUSES:
-        raise RunListError(f"status는 {' / '.join(STATUSES)} 중 하나여야 합니다: {status!r}")
+def _update(path: Path, run_id: str, **changes: str) -> RunSpec:
     runs = load_run_list(path)
     updated = None
     for index, run in enumerate(runs):
         if run.run_id == run_id:
-            updated = replace(run, status=status, owner=run.owner if owner is None else owner)
+            updated = replace(run, **changes)
             runs[index] = updated
     if updated is None:
         raise KeyError(f"실행 목록에 {run_id}가 없습니다")
     save_run_list(path, runs)
     return updated
+
+
+def set_status(path: Path, run_id: str, status: str) -> RunSpec:
+    """한 실행의 상태를 바꿔 파일에 저장하고, 바뀐 줄을 돌려준다."""
+    if status not in STATUSES:
+        raise RunListError(f"status는 {' / '.join(STATUSES)} 중 하나여야 합니다: {status!r}")
+    return _update(path, run_id, status=status)
+
+
+def assign(path: Path, run_id: str, owner: str) -> RunSpec:
+    """한 실행의 담당자를 정한다. 시작 전에 담당을 적고 커밋해서 두 사람이 같은 실행을 돌리지 않게 한다."""
+    owner = owner.strip()
+    if not owner or "," in owner:
+        raise RunListError(f"담당자 이름이 비어 있거나 쉼표가 들어 있습니다: {owner!r}")
+    return _update(path, run_id, owner=owner)
