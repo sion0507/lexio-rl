@@ -70,23 +70,33 @@ class MonteCarloQTrainer:
     def __init__(self, context: TrainingContext) -> None:
         self.context = context
         options = context.options
+        required = {
+            "model_dim", "attention_heads", "learning_rate", "buffer_capacity",
+            "batch_size", "updates_per_round", "planned_rounds",
+            "epsilon_start", "epsilon_end", "decay_fraction",
+        }
+        missing = sorted(required.difference(options))
+        if missing:
+            raise ValueError(
+                "MC Q requires explicit [trainer_options] values: " + ", ".join(missing)
+            )
         self.device = torch.device(context.device)
         self.rng = Random(context.seed)
         torch.manual_seed(context.seed % (1 << 63))
         self.model = LexioActionScorer(
-            dim=int(options.get("model_dim", 256)),
-            heads=int(options.get("attention_heads", 4)),
+            dim=int(options["model_dim"]),
+            heads=int(options["attention_heads"]),
         ).to(self.device)
         self.optimizer = torch.optim.Adam(
-            self.model.parameters(), lr=float(options.get("learning_rate", 1e-4))
+            self.model.parameters(), lr=float(options["learning_rate"])
         )
-        self.capacity = int(options.get("buffer_capacity", 2048))
-        self.batch_size = int(options.get("batch_size", 32))
-        self.updates_per_round = int(options.get("updates_per_round", 1))
-        self.planned_rounds = int(options.get("planned_rounds", 1000))
-        self.epsilon_start = float(options.get("epsilon_start", 1.0))
-        self.epsilon_end = float(options.get("epsilon_end", 0.05))
-        self.decay_fraction = float(options.get("decay_fraction", 0.30))
+        self.capacity = int(options["buffer_capacity"])
+        self.batch_size = int(options["batch_size"])
+        self.updates_per_round = int(options["updates_per_round"])
+        self.planned_rounds = int(options["planned_rounds"])
+        self.epsilon_start = float(options["epsilon_start"])
+        self.epsilon_end = float(options["epsilon_end"])
+        self.decay_fraction = float(options["decay_fraction"])
         if (
             min(self.capacity, self.batch_size, self.updates_per_round, self.planned_rounds) <= 0
             or not 0 <= self.epsilon_start <= 1
