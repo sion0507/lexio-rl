@@ -171,3 +171,14 @@ def test_planned_length_comes_from_the_run_not_a_separate_option(tmp_path):
     stale = replace(context, options={**context.options, "planned_rounds": 100})
     with pytest.raises(ValueError, match="planned_rounds"):
         MonteCarloQTrainer(stale)
+
+
+def test_checkpoint_rejects_a_changed_training_length(tmp_path):
+    """The epsilon schedule depends on total_rounds, so resuming under another length must fail."""
+    trainer = MonteCarloQTrainer(small_context(tmp_path, total_rounds=10))
+    trainer.train(1)
+    trainer.save(tmp_path)
+    assert torch.load(tmp_path / "mc_q.pt", weights_only=True)["total_rounds"] == 10
+    with pytest.raises(ValueError, match="total_rounds"):
+        MonteCarloQTrainer(small_context(tmp_path, total_rounds=20)).load(tmp_path)
+    MonteCarloQTrainer(small_context(tmp_path, total_rounds=10)).load(tmp_path)

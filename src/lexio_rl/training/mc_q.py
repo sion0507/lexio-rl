@@ -100,7 +100,7 @@ class MonteCarloQTrainer:
         self.capacity = int(options["buffer_capacity"])
         self.batch_size = int(options["batch_size"])
         self.updates_per_round = int(options["updates_per_round"])
-        self.planned_rounds = int(context.total_rounds)
+        self.total_rounds = int(context.total_rounds)
         self.epsilon_start = float(options["epsilon_start"])
         self.epsilon_end = float(options["epsilon_end"])
         self.decay_fraction = float(options["decay_fraction"])
@@ -118,7 +118,7 @@ class MonteCarloQTrainer:
     @property
     def epsilon(self) -> float:
         """Linear decay over decay_fraction of this run's total_rounds, then constant."""
-        window = self.planned_rounds * self.decay_fraction
+        window = self.total_rounds * self.decay_fraction
         fraction = 1.0 if window <= 0 else min(1.0, self.rounds_trained / window)
         return self.epsilon_start + fraction * (self.epsilon_end - self.epsilon_start)
 
@@ -210,6 +210,7 @@ class MonteCarloQTrainer:
             "rounds_trained": self.rounds_trained,
             "updates_done": self.updates_done,
             "options": dict(self.context.options),
+            "total_rounds": self.total_rounds,
         }
         if self.device.type == "cuda":
             snapshot["cuda_rng"] = torch.cuda.get_rng_state_all()
@@ -225,6 +226,10 @@ class MonteCarloQTrainer:
             raise ValueError("Unsupported MC Q checkpoint version")
         if snapshot["options"] != dict(self.context.options):
             raise ValueError("Checkpoint options differ from the run configuration")
+        if snapshot["total_rounds"] != self.total_rounds:
+            raise ValueError(
+                "Checkpoint total_rounds differs from this run; the epsilon schedule would change"
+            )
         self.model.load_state_dict(snapshot["model"])
         self.optimizer.load_state_dict(snapshot["optimizer"])
         for slot in self.optimizer.state.values():
