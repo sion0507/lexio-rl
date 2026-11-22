@@ -1,0 +1,232 @@
+"""Monte Carlo Q (DMC-style) self-play trainer for the Spec 3 runner.
+
+Every decision by a seat receives that seat's final normalized round reward.
+There is no TD bootstrap or target network. Evaluation is always greedy.
+"""
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from random import Random
+
+import torch
+from torch import Tensor, nn
+
+from lexio_rl.environment import Action, LexioEnv, Observation
+from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
+from .network import LexioActionScorer, encode_action, encode_observation
+
+CHECKPOINT_FILE = "mc_q.pt"
+
+
+@dataclass(frozen=True)
+class Experience:
+    hand: Tensor
+    public: Tensor
+    action: Tensor
+    target: float
+
+
+def mc_targets(
+    trajectories: Sequence[Sequence[tuple[Tensor, Tensor, Tensor]]],
+    rewards: Sequence[float],
+) -> list[Experience]:
+    """All turns of one seat share that seat's terminal settlement reward."""
+    if len(trajectories) != len(rewards):
+        raise ValueError("Expected a terminal reward for every seat")
+    return [
+        Experience(hand, public, action, float(reward))
+        for decisions, reward in zip(trajectories, rewards)
+        for hand, public, action in decisions
+    ]
+
+
+class MonteCarloQAgent:
+    name = "MC Q"
+
+    def __init__(self, model: LexioActionScorer) -> None:
+        self.model = model
+
+    def select_action(
+        self, observation: Observation, legal_actions: Sequence[Action], rng: Random,
+    ) -> Action:
+        """Greedy action selection for evaluation; rng is intentionally unused."""
+        if not legal_actions:
+            raise ValueError("No legal actions")
+        self.model.eval()
+        with torch.inference_mode():
+            scores = self.model.score_actions(
+                encode_observation(observation),
+                [encode_action(action) for action in legal_actions],
+            )
+        return legal_actions[int(scores.argmax().item())]
+
+
+class MonteCarloQTrainer:
+    """Spec 3's TrainingContext/Trainer protocol implementation."""
+
+    def __init__(self, context: TrainingContext) -> None:
+        self.context = context
+        options = context.options
+        self.device = torch.device(context.device)
+        self.rng = Random(context.seed)
+        torch.manual_seed(context.seed % (1 << 63))
+        self.model = LexioActionScorer(
+            dim=int(options.get("model_dim", 256)),
+            heads=int(options.get("attention_heads", 4)),
+        ).to(self.device)
+        self.optimizer = torch.optim.Adam(
+            self.model.parameters(), lr=float(options.get("learning_rate", 1e-4))
+        )
+        self.capacity = int(options.get("buffer_capacity", 2048))
+        self.batch_size = int(options.get("batch_size", 32))
+        self.updates_per_round = int(options.get("updates_per_round", 1))
+        self.planned_rounds = int(options.get("planned_rounds", 1000))
+        self.epsilon_start = float(options.get("epsilon_start", 1.0))
+        self.epsilon_end = float(options.get("epsilon_end", 0.05))
+        self.decay_fraction = float(options.get("decay_fraction", 0.30))
+        if (
+            min(self.capacity, self.batch_size, self.updates_per_round, self.planned_rounds) <= 0
+            or not 0 <= self.epsilon_start <= 1
+            or not 0 <= self.epsilon_end <= 1
+            or not 0 < self.decay_fraction <= 1
+        ):
+            raise ValueError("Invalid MC Q training options")
+        self.buffer: deque[Experience] = deque(maxlen=self.capacity)
+        self.rounds_trained = 0
+        self.updates_done = 0
+
+    @property
+    def epsilon(self) -> float:
+        fraction = min(
+            1.0, self.rounds_trained / (self.planned_rounds * self.decay_fraction)
+        )
+        return self.epsilon_start + fraction * (self.epsilon_end - self.epsilon_start)
+
+    def _training_action(self, observation: Observation, actions: Sequence[Action]) -> Action:
+        if self.rng.random() < self.epsilon:
+            return self.rng.choice(actions)
+        self.model.eval()
+        with torch.no_grad():
+            scores = self.model.score_actions(
+                encode_observation(observation),
+                [encode_action(action) for action in actions],
+            )
+        return actions[int(scores.argmax().item())]
+
+    def _play_round(self) -> int:
+        env = LexioEnv()
+        observation = env.reset(
+            self.context.num_players, seed=self.rng.getrandbits(64)
+        )
+        trajectories: list[list[tuple[Tensor, Tensor, Tensor]]] = [
+            [] for _ in range(self.context.num_players)
+        ]
+        while True:
+            seat = observation.seat
+            legal_actions = env.legal_actions()
+            action = self._training_action(observation, legal_actions)
+            hand, public = encode_observation(observation)
+            trajectories[seat].append((hand, public, encode_action(action)))
+            outcome = env.step(action)
+            if outcome.done:
+                self.buffer.extend(mc_targets(trajectories, outcome.rewards))
+                return sum(len(decisions) for decisions in trajectories)
+            assert outcome.observation is not None
+            observation = outcome.observation
+
+    def _update(self) -> float:
+        batch = self.rng.sample(
+            list(self.buffer), min(self.batch_size, len(self.buffer))
+        )
+        self.model.train()
+        predictions = self.model(
+            [(item.hand, item.public) for item in batch],
+            [item.action for item in batch],
+        )
+        targets = torch.tensor(
+            [item.target for item in batch], dtype=torch.float32,
+            device=self.device,
+        )
+        loss = nn.functional.mse_loss(predictions, targets)
+        if not torch.isfinite(loss):
+            raise FloatingPointError("MC Q loss is not finite")
+        self.optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        self.optimizer.step()
+        self.updates_done += 1
+        return float(loss.detach().item())
+
+    def train(self, num_rounds: int) -> Mapping[str, float]:
+        if num_rounds < 0:
+            raise ValueError("num_rounds must be nonnegative")
+        total_decisions = 0
+        losses: list[float] = []
+        for _ in range(num_rounds):
+            total_decisions += self._play_round()
+            self.rounds_trained += 1
+            for _ in range(self.updates_per_round):
+                if self.buffer:
+                    losses.append(self._update())
+        return {
+            "mc_q_loss": sum(losses) / len(losses) if losses else 0.0,
+            "mc_q_epsilon": self.epsilon,
+            "mc_q_buffer_size": float(len(self.buffer)),
+            "mc_q_decisions_per_round": total_decisions / max(num_rounds, 1),
+            "mc_q_updates": float(len(losses)),
+        }
+
+    def save(self, directory: Path) -> None:
+        directory.mkdir(parents=True, exist_ok=True)
+        snapshot = {
+            "version": 1,
+            "model": self.model.state_dict(),
+            "optimizer": self.optimizer.state_dict(),
+            "buffer": [
+                (item.hand, item.public, item.action, item.target)
+                for item in self.buffer
+            ],
+            "rng": self.rng.getstate(),
+            "torch_rng": torch.get_rng_state(),
+            "rounds_trained": self.rounds_trained,
+            "updates_done": self.updates_done,
+            "options": dict(self.context.options),
+        }
+        if self.device.type == "cuda":
+            snapshot["cuda_rng"] = torch.cuda.get_rng_state_all()
+        if self.device.type == "mps" and hasattr(torch, "mps"):
+            snapshot["mps_rng"] = torch.mps.get_rng_state()
+        torch.save(snapshot, directory / CHECKPOINT_FILE)
+
+    def load(self, directory: Path) -> None:
+        snapshot = torch.load(
+            directory / CHECKPOINT_FILE, map_location="cpu", weights_only=True
+        )
+        if snapshot["version"] != 1:
+            raise ValueError("Unsupported MC Q checkpoint version")
+        if snapshot["options"] != dict(self.context.options):
+            raise ValueError("Checkpoint options differ from the run configuration")
+        self.model.load_state_dict(snapshot["model"])
+        self.optimizer.load_state_dict(snapshot["optimizer"])
+        for slot in self.optimizer.state.values():
+            for key, value in slot.items():
+                if isinstance(value, Tensor):
+                    slot[key] = value.to(self.device)
+        self.buffer = deque(
+            (Experience(*item) for item in snapshot["buffer"]),
+            maxlen=self.capacity,
+        )
+        self.rng.setstate(snapshot["rng"])
+        torch.set_rng_state(snapshot["torch_rng"])
+        if self.device.type == "cuda" and "cuda_rng" in snapshot:
+            torch.cuda.set_rng_state_all(snapshot["cuda_rng"])
+        if self.device.type == "mps" and "mps_rng" in snapshot:
+            torch.mps.set_rng_state(snapshot["mps_rng"])
+        self.rounds_trained = int(snapshot["rounds_trained"])
+        self.updates_done = int(snapshot["updates_done"])
+
+    def agent_factory(self) -> AgentFactory:
+        # A fresh agent wrapper is required for each evaluated seat.
+        return lambda: MonteCarloQAgent(self.model)
