@@ -39,6 +39,9 @@ class TrainingContext:
     log_dir: Path                   # 학습기가 따로 파일을 남기고 싶을 때 쓰는 폴더 (git에 안 올라감)
     # 선행 실행의 최종 체크포인트 폴더. 예: 2단계 실행이면 {"S1-best-s1": Path(...)}
     dependency_checkpoints: Mapping[str, Path] = field(default_factory=dict)
+    # 이 실행의 총 학습 라운드 수 (빠른 확인 모드면 [quick] 값). ε 감소 구간처럼
+    # "학습의 몇 %"로 정한 일정은 이 값을 기준으로 함 (D-79). 실행기가 항상 채움
+    total_rounds: int | None = None
 
 
 class Trainer(Protocol):

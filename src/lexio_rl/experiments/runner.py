@@ -242,6 +242,7 @@ class _Session:
             run_id=self.run.run_id, seed=self.run.seed, num_players=self.config.num_players,
             device=self.meta["device_name"], options=self.config.trainer_options, recorder=recorder,
             log_dir=self.log_dir, dependency_checkpoints=dependency_checkpoints,
+            total_rounds=self.config.total_rounds,
         )
         return get_trainer_factory(self.config.trainer)(context)
 

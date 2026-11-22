@@ -6,9 +6,39 @@ readme = "README.md"
 requires-python = "==3.13.*"
 dependencies = ["numpy"]
 
+[project.optional-dependencies]
+# D-53: select a matching PyTorch build explicitly; regular engine/test installs remain lightweight.
+cpu = ["torch==2.15.0"]
+cu132 = ["torch==2.15.0"]
+
 [dependency-groups]
 dev = ["pytest"]
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv]
+conflicts = [
+    [
+        { extra = "cpu" },
+        { extra = "cu132" },
+    ],
+]
+
+[tool.uv.sources]
+# Apple Silicon uses the ordinary PyPI macOS/MPS wheel; other platforms use the selected index.
+torch = [
+    { index = "pytorch-cpu", extra = "cpu", marker = "sys_platform != 'darwin'" },
+    { index = "pytorch-cu132", extra = "cu132", marker = "sys_platform != 'darwin'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true

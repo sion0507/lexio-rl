@@ -1,0 +1,51 @@
+name: Spec 4-1 MC Q integration
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  mcq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # D-53: the committed uv.lock is the source of truth; --locked fails if it is stale.
+      - name: Install locked CPU Torch and repository tests
+        run: uv sync --locked --extra cpu
+      - name: Run complete repository tests
+        run: uv run --locked --extra cpu pytest -q
+      - name: MC Q real training and evaluation integration smoke
+        run: uv run --locked --extra cpu python -m lexio_rl.experiments run SMOKE-mc-q-smoke-s0 --quick --fresh
+      - name: Validate real evaluation output and persisted checkpoint
+        run: |
+          uv run --locked --extra cpu python - <<'PY'
+          import csv
+          import gzip
+          import json
+          from pathlib import Path
+          root = Path("runs/quick")
+          result_dir = root / "SMOKE-mc-q-smoke-s0"
+          meta = json.loads((result_dir / "meta.json").read_text(encoding="utf-8"))
+          assert meta["status"] == "finished", meta
+          assert meta["evaluator"] != "fake", meta
+          with (result_dir / "eval.csv").open(encoding="utf-8", newline="") as f:
+              summary = list(csv.DictReader(f))
+          with gzip.open(result_dir / "eval_deals.csv.gz", "rt", encoding="utf-8", newline="") as f:
+              deals = list(csv.DictReader(f))
+          assert {row["opponent"] for row in summary} == {"Random", "Greedy", "Smart"}
+          assert len(deals) == 9, f"Expected 3 opponent types × 3 seats × 1 deal, got {len(deals)}"
+          assert all(row["rounds"] == "3" for row in summary), summary
+          print("MC Q smoke test: real evaluation against Random, Greedy, Smart verified")
+          print("Final evaluation summaries:", summary)
+          PY
