@@ -15,17 +15,17 @@ from lexio_rl.training.network import (
 )
 
 
-def small_context(tmp_path: Path, *, seed: int = 7) -> TrainingContext:
+def small_context(tmp_path: Path, *, seed: int = 7, total_rounds: int | None = 10) -> TrainingContext:
     return TrainingContext(
         run_id="mc-q-test", seed=seed, num_players=3, device="cpu",
         options={
             "model_dim": 32, "attention_heads": 4, "batch_size": 4,
             "buffer_capacity": 64, "updates_per_round": 1,
-            "learning_rate": 1e-4, "planned_rounds": 10,
+            "learning_rate": 1e-4,
             "epsilon_start": 1.0, "epsilon_end": 0.05,
             "decay_fraction": 0.3,
         },
-        recorder=NullRecorder(), log_dir=tmp_path,
+        recorder=NullRecorder(), log_dir=tmp_path, total_rounds=total_rounds,
     )
 
 
@@ -136,3 +136,49 @@ def test_missing_trainer_options_are_rejected(tmp_path):
     incomplete = replace(context, options={"model_dim": 32})
     with pytest.raises(ValueError, match="explicit"):
         MonteCarloQTrainer(incomplete)
+
+
+def test_epsilon_decays_over_fraction_of_the_runs_total_rounds(tmp_path):
+    """Spec 4: "1.0 -> 0.05, 학습의 30% 동안 선형 감소" of *this run's* training length."""
+    trainer = MonteCarloQTrainer(small_context(tmp_path, total_rounds=10))
+    assert trainer.epsilon == pytest.approx(1.0)
+    trainer.rounds_trained = 1  # 1 / (10 * 0.3) of the decay window
+    assert trainer.epsilon == pytest.approx(1.0 + (0.05 - 1.0) / 3)
+    trainer.rounds_trained = 3
+    assert trainer.epsilon == pytest.approx(0.05)
+    trainer.rounds_trained = 10
+    assert trainer.epsilon == pytest.approx(0.05)
+    longer = MonteCarloQTrainer(small_context(tmp_path, total_rounds=100))
+    longer.rounds_trained = 3
+    assert longer.epsilon == pytest.approx(1.0 + (0.05 - 1.0) * 0.1)
+
+
+def test_fixed_epsilon_and_evaluation_only_runs(tmp_path):
+    from dataclasses import replace
+
+    context = small_context(tmp_path, total_rounds=0)
+    fixed = replace(context, options={**context.options, "epsilon_start": 0.01, "epsilon_end": 0.01})
+    trainer = MonteCarloQTrainer(fixed)
+    assert trainer.epsilon == pytest.approx(0.01)  # V5: 0.01 fixed; 0 rounds is evaluation only
+
+
+def test_planned_length_comes_from_the_run_not_a_separate_option(tmp_path):
+    from dataclasses import replace
+
+    with pytest.raises(ValueError, match="total_rounds"):
+        MonteCarloQTrainer(small_context(tmp_path, total_rounds=None))
+    context = small_context(tmp_path)
+    stale = replace(context, options={**context.options, "planned_rounds": 100})
+    with pytest.raises(ValueError, match="planned_rounds"):
+        MonteCarloQTrainer(stale)
+
+
+def test_checkpoint_rejects_a_changed_training_length(tmp_path):
+    """The epsilon schedule depends on total_rounds, so resuming under another length must fail."""
+    trainer = MonteCarloQTrainer(small_context(tmp_path, total_rounds=10))
+    trainer.train(1)
+    trainer.save(tmp_path)
+    assert torch.load(tmp_path / "mc_q.pt", weights_only=True)["total_rounds"] == 10
+    with pytest.raises(ValueError, match="total_rounds"):
+        MonteCarloQTrainer(small_context(tmp_path, total_rounds=20)).load(tmp_path)
+    MonteCarloQTrainer(small_context(tmp_path, total_rounds=10)).load(tmp_path)

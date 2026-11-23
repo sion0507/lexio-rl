@@ -16,7 +16,6 @@ attention_heads = 4
 batch_size = 16
 buffer_capacity = 256
 updates_per_round = 1
-planned_rounds = 100
 epsilon_start = 1.0
 epsilon_end = 0.05
 decay_fraction = 0.30

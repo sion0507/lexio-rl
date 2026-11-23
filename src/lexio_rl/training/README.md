@@ -66,7 +66,11 @@ without PyTorch; MC Q cannot run.
 ## GitHub CI verification
 
 The integration workflow `.github/workflows/mcq-integration.yml` validates
-Python 3.13 with the frozen SmartD-v1 harness, creates the CPU/CUDA lockfile
-and checks both the complete repository tests and a real two-round MC Q smoke.
-A fresh **push** to this isolated branch runs `uv lock` and commits the
-resolved `uv.lock` there; the PR build validates but never writes to main.
+Python 3.13 with the frozen SmartD-v1 harness on pull requests to and pushes
+on `main`. It installs from the committed `uv.lock` with `uv sync --locked`
+(fails if the lockfile is stale, D-53), never regenerates or commits it, and
+runs the complete repository tests and a real two-round MC Q smoke.
+
+The epsilon schedule decays over `decay_fraction` of the run's own
+`total_rounds`, which the Spec 3 runner passes in `TrainingContext`; there is
+no separate `planned_rounds` trainer option (D-79).
