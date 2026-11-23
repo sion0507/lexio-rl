@@ -1,0 +1,39 @@
+name: Spec 4-3 SARSA integration
+
+on:
+  push:
+    branches: [29-sarsa-training]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sarsa-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked Python 3.13 CPU PyTorch environment
+        run: uv sync --locked --extra cpu
+      - name: Require CPU PyTorch (no optional dependency skips)
+        run: uv run --locked --extra cpu python -c "import torch; print(torch.__version__); assert torch.version.cuda is None"
+      - name: Full repository tests including exact SARSA restart
+        run: uv run --locked --extra cpu pytest -q
+      - name: Actual SARSA self-play and Spec 2 quick evaluation
+        run: uv run --locked --extra cpu python -m lexio_rl.experiments run SMOKE-sarsa-smoke-s0 --quick --fresh
+      - name: Verify result contents and load resumable final checkpoint
+        run: uv run --locked --extra cpu python scripts/verify_sarsa_smoke.py
+      - name: Retain development evidence outside official results
+        uses: actions/upload-artifact@v4
+        with:
+          name: sarsa-quick-evidence
+          path: |
+            runs/quick/SMOKE-sarsa-smoke-s0/
+            runs/quick/checkpoints/SMOKE-sarsa-smoke-s0/final/progress.json
