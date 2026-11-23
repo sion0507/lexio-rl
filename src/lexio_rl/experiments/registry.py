@@ -23,9 +23,9 @@ TRAINERS: dict[str, str | TrainerFactory] = {
     "rule_bot": "lexio_rl.experiments.rule_bot:RuleBotTrainer",
     "mc_q": "lexio_rl.training.mc_q:MonteCarloQTrainer",
     "sarsa": "lexio_rl.training.sarsa:SarsaTrainer",
+    "q_learning": "lexio_rl.training.q_learning:QLearningTrainer",
     # 스펙 4에서 추가:
     # "ppo": "lexio_rl.training.ppo:PPOTrainer",
-    # "q_learning": "lexio_rl.training.value_based:QLearningTrainer",
 }
 
 OPPONENTS: dict[str, str | AgentFactory] = {
