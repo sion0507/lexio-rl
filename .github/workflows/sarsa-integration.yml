@@ -4,7 +4,7 @@ on:
   push:
     branches: [29-sarsa-training]
   pull_request:
-    branches: [main, 24-mcq-main-integration]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

@@ -96,8 +96,9 @@ class TDTrainer(MonteCarloQTrainer):
     def save(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)
         snapshot = {
-            "version": 1, "algorithm": self.checkpoint_file,
+            "version": 2, "algorithm": self.checkpoint_file,
             "options": dict(self.context.options), "num_players": self.context.num_players,
+            "total_rounds": self.total_rounds,
             "model": self.model.state_dict(), "target_model": self.target_model.state_dict(),
             "optimizer": self.optimizer.state_dict(),
             # Only tensors and builtin containers: weights_only=True is sufficient.
@@ -118,11 +119,15 @@ class TDTrainer(MonteCarloQTrainer):
 
     def load(self, directory: Path) -> None:
         snapshot = torch.load(directory / self.checkpoint_file, map_location="cpu", weights_only=True)
-        if snapshot["version"] != 1 or snapshot["algorithm"] != self.checkpoint_file:
+        if snapshot.get("version") != 2 or snapshot.get("algorithm") != self.checkpoint_file:
             raise ValueError("Unsupported TD checkpoint schema or algorithm")
         if (snapshot["options"] != dict(self.context.options)
                 or snapshot["num_players"] != self.context.num_players):
             raise ValueError("Checkpoint configuration differs from this run")
+        if snapshot.get("total_rounds") != self.total_rounds:
+            raise ValueError(
+                "Checkpoint total_rounds differs from this run; the epsilon schedule would change"
+            )
         self.model.load_state_dict(snapshot["model"])
         self.target_model.load_state_dict(snapshot["target_model"])
         self.optimizer.load_state_dict(snapshot["optimizer"])

@@ -39,11 +39,24 @@ def verify(result_dir: Path, checkpoint_dir: Path) -> dict:
         assert abs(float(row["win_rate"]) - mean(int(r["rank"]) == 1 for r in detail)) < 1e-12
     progress = json.loads((checkpoint_dir / "progress.json").read_text(encoding="utf-8"))
     assert progress["rounds_done"] == 2
-    context = TrainingContext(meta["run_id"], meta["seed"], 3, "cpu",
-                              meta["config"]["trainer_options"], NullRecorder(), result_dir)
+    context = TrainingContext(
+        run_id=meta["run_id"], seed=meta["seed"], num_players=meta["config"]["num_players"],
+        device="cpu", options=meta["config"]["trainer_options"], recorder=NullRecorder(),
+        log_dir=result_dir, total_rounds=meta["config"]["total_rounds"],
+    )
     trainer = SarsaTrainer(context)
     trainer.load(checkpoint_dir)
     assert trainer.rounds_trained == 2
+    assert trainer.total_rounds == meta["config"]["total_rounds"] == 2
+    assert "planned_rounds" not in trainer.context.options
+    assert abs(trainer.epsilon - trainer.epsilon_end) < 1e-12
+    with (result_dir / "logs/train_log.csv").open(encoding="utf-8", newline="") as f:
+        epsilon_rows = [r for r in csv.DictReader(f) if r["key"] == "td_epsilon"]
+    assert {int(r["rounds"]) for r in epsilon_rows} == {1, 2}
+    for row in epsilon_rows:
+        fraction = min(1.0, int(row["rounds"]) / (trainer.total_rounds * trainer.decay_fraction))
+        expected = trainer.epsilon_start + fraction * (trainer.epsilon_end - trainer.epsilon_start)
+        assert abs(float(row["value"]) - expected) < 1e-12
     assert trainer.updates_done == 2 * trainer.updates_per_round
     assert trainer.target_syncs == trainer.updates_done // trainer.target_update_interval
     assert 0 < len(trainer.buffer) <= trainer.capacity
@@ -51,6 +64,7 @@ def verify(result_dir: Path, checkpoint_dir: Path) -> dict:
     assert all(torch.isfinite(t).all() for t in trainer.target_model.state_dict().values())
     assert any(not x.done and x.next_action is not None for x in trainer.buffer)
     evidence = {"rounds": trainer.rounds_trained, "optimizer_steps": trainer.updates_done,
+                "total_rounds": trainer.total_rounds, "epsilon": trainer.epsilon,
                 "target_syncs": trainer.target_syncs, "replay_size": len(trainer.buffer),
                 "curve_rows": len(curve), "eval_rows": len(summaries), "deal_rows": len(deals),
                 "evaluation": summaries}

@@ -1,14 +1,21 @@
 # Spec 4-3 SARSA (#29)
 
-SARSA reuses `training/network.py` from PR #36 without changing the scorer or
+SARSA reuses `training/network.py` merged through PR #38 without changing the scorer or
 MC Q implementation. The verified contract is 381 public features, 85 action
 features, `encode_observation`, `encode_action`, batched selected-action
 `forward`, and legal-candidate `score_actions`. No opponent hands are inputs.
+This is the D-80 contract, including raw count inputs, two attention layers,
+FFN width 2d and zero dropout.
 
 ## Training and Issue #30 reuse
 
 `SarsaTrainer` specializes `TDTrainer`. The TD base inherits MC Q's explicit
 options, initialization, epsilon schedule, Adam setup and round/update loop.
+Under D-79 the runner supplies `TrainingContext.total_rounds`, including quick
+overrides. Epsilon decays over that length times `decay_fraction`, then stays
+at `epsilon_end`. The obsolete `planned_rounds` option is removed and rejected
+by the inherited MC Q validation. The smoke's actual length is two rounds,
+so its 30% decay window is 0.6 rounds; logged epsilon reaches 0.05 after round 1.
 Replay follows MC Q's bounded FIFO and uniform sampling without replacement
 (a batch may be smaller than configured while the buffer fills).
 
@@ -32,10 +39,13 @@ rounds, optimizer steps and target sync count.
 
 ## Persistence and verification
 
-`sarsa.pt` schema 1 contains online/target weights, optimizer, all replay fields,
+`sarsa.pt` schema 2 contains online/target weights, optimizer, all replay fields,
 Python and Torch RNG state (plus CUDA/MPS RNG on those devices), counters,
-options and player count. It loads with `weights_only=True`. Configuration or
-schema mismatch fails. The Spec 3 `CheckpointStore` provides D-77 directory
+options, player count and the run's `total_rounds`. It loads with `weights_only=True`.
+Changing the total training length fails before any trainer state is restored,
+preventing an epsilon schedule change. Schema 1 lacks the necessary schedule
+contract and is explicitly rejected rather than guessed or silently migrated.
+Other configuration or schema mismatch also fails. The Spec 3 `CheckpointStore` provides D-77 directory
 recovery; trainer writes use an atomic temporary-file replacement.
 
 CPU restart tests compare a four-round uninterrupted run to two rounds,
@@ -56,7 +66,8 @@ Random/Greedy/Smart harness. It produces `meta.json`, nine `curve.csv` rows
 (rounds 0/1/2 × opponents), three `eval.csv` summaries, nine deal rows, and
 resumable latest/final checkpoints under `runs/quick/`. The validator recomputes
 summary scores, standard deviations and win rates from the deal rows and loads
-the final checkpoint. Linux CI installs locked CPU Torch explicitly, runs all
+the final checkpoint, and verifies `total_rounds` and the logged epsilon schedule.
+Linux CI installs locked CPU Torch explicitly, runs all
 tests and the actual quick command, validates artifacts, and uploads smoke
 evidence without committing checkpoints or generated results.
 
@@ -83,12 +94,20 @@ non-deterministic wall-clock decision timing). The temporary quick results are
 never included in official tuning aggregates. This covers the runner-level
 interruption/restart criterion in Issue #29, not only `SarsaTrainer.load`.
 
-Verification: [SARSA CPU CI, 332 passed](https://github.com/sion0507/lexio-rl/actions/runs/45008899117).
+The earlier stacked implementation passed 332 tests; current integration
+verification is recorded in [PR #34 and its CI checks](https://github.com/sion0507/lexio-rl/pull/34/checks).
+Regression tests reject both shorter and longer checkpoint run lengths, preserve
+exact uninterrupted/resumed snapshots and verify 30%/60% epsilon schedules with
+two-round quick and ten-round development contexts.
 
 ## Dependency
 
-PR #34 is stacked on `24-mcq-main-integration` while PR #36 remains unmerged.
-The existing two SARSA commits are preserved through a merge, not a rebase.
-No PR #37 performance-pilot code is included. Once the owner merges #36,
-merge current `main` into `29-sarsa-training`, retarget #34 to `main`, and
-inspect the diff for duplicate MC Q changes before owner review/merge.
+PR #38 (`24-mcq-fixes`) superseded the closed, unmerged PR #36 and merged into
+`main` at `1507d8000bfbab3b95eee4122b6d9a5a807134f0`. Current `main` is merged
+normally into `29-sarsa-training`, preserving every published SARSA commit and
+the runner-level interruption tests. The only merge conflict was obsolete
+registry comments; the actual MC Q fixes and D-79/D-80 remain unchanged.
+PR #34 now targets `main`; its diff contains only SARSA additions/integration,
+with no duplicate MC Q implementation or reverted upstream fixes. No PR #37
+performance-pilot code is included. Human review and merge remain the owner's
+responsibility; this work does not merge #34 or close Issue #29.

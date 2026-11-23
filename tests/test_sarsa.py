@@ -210,6 +210,51 @@ def test_checkpoint_schema_and_config_rejected(tmp_path):
         trainer.load(tmp_path)
 
 
+@pytest.mark.parametrize("new_length", [5, 20])
+def test_checkpoint_rejects_changed_total_rounds_before_restoring_state(tmp_path, new_length):
+    trainer = SarsaTrainer(context(tmp_path))
+    trainer.train(1)
+    trainer.save(tmp_path)
+    snapshot = torch.load(tmp_path / "sarsa.pt", weights_only=True)
+    assert snapshot["version"] == 2 and snapshot["total_rounds"] == 10
+    restarted = SarsaTrainer(replace(context(tmp_path), total_rounds=new_length))
+    initial_weights = {k: v.clone() for k, v in restarted.model.state_dict().items()}
+    initial_rng = restarted.rng.getstate()
+    with pytest.raises(ValueError, match="total_rounds.*epsilon schedule"):
+        restarted.load(tmp_path)
+    equal_nested(initial_weights, restarted.model.state_dict())
+    assert restarted.rng.getstate() == initial_rng
+    assert restarted.rounds_trained == restarted.updates_done == restarted.target_syncs == 0
+
+
+def test_legacy_checkpoint_without_schedule_length_is_rejected(tmp_path):
+    trainer = SarsaTrainer(context(tmp_path))
+    trainer.save(tmp_path)
+    snapshot = torch.load(tmp_path / "sarsa.pt", weights_only=True)
+    snapshot["version"] = 1
+    del snapshot["total_rounds"]
+    torch.save(snapshot, tmp_path / "sarsa.pt")
+    with pytest.raises(ValueError, match="schema"):
+        trainer.load(tmp_path)
+
+
+@pytest.mark.parametrize("total_rounds", [2, 10])
+@pytest.mark.parametrize("decay_fraction", [0.3, 0.6])
+def test_epsilon_uses_actual_run_length_and_clamps(tmp_path, total_rounds, decay_fraction):
+    trainer = SarsaTrainer(replace(context(tmp_path, decay_fraction=decay_fraction),
+                                  total_rounds=total_rounds))
+    for rounds in range(total_rounds + 2):
+        trainer.rounds_trained = rounds
+        fraction = min(1., rounds / (total_rounds * decay_fraction))
+        assert trainer.epsilon == pytest.approx(1. + fraction * (0.05 - 1.))
+    assert trainer.epsilon == pytest.approx(0.05)
+
+
+def test_sarsa_rejects_obsolete_planned_rounds(tmp_path):
+    with pytest.raises(ValueError, match="planned_rounds is not a trainer option"):
+        SarsaTrainer(context(tmp_path, planned_rounds=100))
+
+
 def test_hidden_opponent_hands_do_not_change_scores(tmp_path):
     env = LexioEnv()
     obs = env.reset(3, seed=7)
@@ -317,6 +362,9 @@ def test_spec3_run_id_recovers_sarsa_after_interruption(repo, monkeypatch):
     )
     assert latest_progress["rounds_done"] == 2
     assert (resume_checkpoints / "latest" / "sarsa.pt").is_file()
+    latest_snapshot = torch.load(resume_checkpoints / "latest" / "sarsa.pt", weights_only=True)
+    assert latest_snapshot["total_rounds"] == interrupted_meta["config"]["total_rounds"] == 4
+    assert "planned_rounds" not in latest_snapshot["options"]
     assert not (resume_checkpoints / "final").exists()
 
     # Resume with the actual registered SARSA trainer, not the throwing subclass.
@@ -337,6 +385,7 @@ def test_spec3_run_id_recovers_sarsa_after_interruption(repo, monkeypatch):
     ]
     equal_nested(*snapshots)
     assert snapshots[1]["rounds_trained"] == 4
+    assert snapshots[1]["total_rounds"] == 4
     assert snapshots[1]["updates_done"] == 4
     assert snapshots[1]["target_syncs"] == 2
 
