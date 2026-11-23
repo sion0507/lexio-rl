@@ -100,6 +100,36 @@ Regression tests reject both shorter and longer checkpoint run lengths, preserve
 exact uninterrupted/resumed snapshots and verify 30%/60% epsilon schedules with
 two-round quick and ten-round development contexts.
 
+## Current-main verification (2026-11-23)
+
+With Python 3.13.18 and locked PyTorch 2.15.0+cpu on Windows, the complete
+repository suite passes **345 tests** (no skips); the focused SARSA/transition
+suite passes **35 tests**. Both trainer-level and actual run-ID interruption
+tests retain bitwise-exact restart behavior with the new schedule contract.
+
+The actual 256-dimensional quick run completes two rounds, two optimizer
+updates, one target sync and 64 replay entries. It saves schema 2 latest/final
+checkpoints with `total_rounds=2`; logged epsilon is approximately 0.05 after
+both rounds. Validation checks all four result files, nine curve rows, three
+evaluation summaries and nine deal rows. Development mean scores are Random
+-4.3333333333, Greedy -5.6666666667 and frozen Smart -11, with zero wins in
+these three-round samples. These are execution checks, not performance claims.
+The earlier smoke's 82 replay entries and scores used the obsolete schedule
+and are not evidence for this integration.
+
+Linux CPU execution evidence is available in the
+[integration workflow](https://github.com/sion0507/lexio-rl/actions/runs/45090643118);
+the latest head's checks and final CI links are maintained in PR #34.
+
+A fresh Standards/Spec review against Issue #29, Spec 4 section 4 and
+D-20/D-58/D-79/D-80 found no remaining blocking discrepancy: next states belong
+to the same seat, actual exploratory next actions survive replay, terminal
+rewards are normalized once, target parameters remain separate and detached,
+sync timing counts optimizer updates, and evaluation uses only public
+observations and provided legal actions. Current-main MC Q/scorer/runner code
+is unchanged by this PR. Existing nonblocking architecture smells were left
+outside this compatibility fix; no new research settings were frozen.
+
 ## Dependency
 
 PR #38 (`24-mcq-fixes`) superseded the closed, unmerged PR #36 and merged into
