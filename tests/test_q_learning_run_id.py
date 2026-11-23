@@ -1,4 +1,4 @@
-"""Spec 4-1/4-4: run-ID level interruption and exact resume for MC Q and Q-learning.
+"""Spec 4-4: run-ID level interruption and exact resume for Q-learning (MC Q: test_mc_q_run_id.py).
 
 The trainer-only resume tests do not cover Spec 3's CheckpointStore, runner
 metadata, retained learning curve or the real frozen Spec 2 harness. This file
@@ -15,7 +15,6 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from lexio_rl.experiments.registry import TRAINERS
-from lexio_rl.training.mc_q import MonteCarloQTrainer
 from lexio_rl.training.q_learning import QLearningTrainer
 from test_sarsa import equal_nested
 
@@ -23,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 METHODS = [
     # trainer key, config name, checkpoint file, trainer class, evaluated agent name
-    ("mc_q", "mc-q-smoke", "mc_q.pt", MonteCarloQTrainer, "MC Q"),
     ("q_learning", "q-learning-smoke", "q_learning.pt", QLearningTrainer, "Q-learning"),
 ]
 

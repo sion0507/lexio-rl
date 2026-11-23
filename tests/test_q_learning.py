@@ -178,6 +178,7 @@ def test_checkpoint_resume_is_exact(tmp_path):
                  for name in ("continuous", "restarted")]
     equal_nested(*snapshots)
     assert snapshots[0]["algorithm"] == "q_learning.pt"
+    assert snapshots[0]["total_rounds"] == config.total_rounds  # D-79: schedule length is stored
     assert restarted.rounds_trained == 4 and restarted.updates_done == 8
     assert restarted.target_syncs == 2
 

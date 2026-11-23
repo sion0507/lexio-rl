@@ -20,16 +20,15 @@
 - 종료 전이는 타깃망을 부르지 않음. 합법 행동 수가 다른 행과 종료 행을 섞은 배치에서도 행마다 독립된 최대값이 나옴
 - 실제 자기대국 수집, 타깃망 갱신 시점, 학습기 수준 4 = 2 + 저장·로드 + 2 비트 단위 재개, 실제 Random·Greedy·동결 Smart 평가, 스펙 3 빠른 실행 결과 검증(`scripts/verify_q_learning_smoke.py`)
 
-`tests/test_q_methods_run_id.py` (MC Q와 Q-learning 공통)
+`tests/test_q_learning_run_id.py`
 
-- 실제 스펙 3 명령줄에서 실행 ID로 4라운드 연속 실행과, 2라운드 뒤 중단 → 같은 실행 ID로 재개한 실행을 비교함. 최종 체크포인트(가중치·옵티마이저·버퍼·난수·진행 상태)가 비트 단위로 같고, 학습 곡선과 최종 평가 점수가 같음(결정 시간 제외)
-- 스펙 4-1(MC Q)에는 학습기 수준 재개 테스트만 있었으므로 이 테스트가 4-1의 "실행 ID로 재현하고 연속 실행과 대조" 기준도 채움
+- 실제 스펙 3 명령줄에서 실행 ID로 4라운드 연속 실행과, 2라운드 뒤 중단 → 같은 실행 ID로 재개한 실행을 비교함. 최종 체크포인트(가중치·타깃망·옵티마이저·버퍼·난수·진행 상태)가 비트 단위로 같고, 학습 곡선과 최종 평가 점수가 같음(결정 시간 제외)
 
 ## 실행 방법
 
 ```sh
 uv sync --locked --extra cpu
-uv run --locked --extra cpu pytest -q tests/test_q_learning.py tests/test_q_methods_run_id.py
+uv run --locked --extra cpu pytest -q tests/test_q_learning.py tests/test_q_learning_run_id.py
 uv run --locked --extra cpu python -m lexio_rl.experiments run SMOKE-q-learning-smoke-s0 --quick --fresh
 uv run --locked --extra cpu python scripts/verify_q_learning_smoke.py
 ```
