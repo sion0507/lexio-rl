@@ -126,7 +126,7 @@ uv run --locked python -m lexio_rl.experiments aggregate                  # resu
 - 정식 실행은 `results/<실행 ID>/`에 `meta.json`, `curve.csv`, `eval.csv`, `eval_deals.csv.gz`를 남기고 실행 목록의 상태를 `완료`로 바꾼다. 결과 폴더와 `experiments/runs.csv`를 커밋·push하면 된다.
 - 중간에 멈추면 같은 명령으로 다시 실행해 마지막 중간 체크포인트부터 이어서 돈다 (D-77). `--fresh`는 미완료 결과를 `runs/<실행 ID>/replaced/`로 옮기고 처음부터 시작하며, 완료된 결과는 덮어쓰지 않는다.
 - 선행 실행(`depends_on`)의 최종 체크포인트가 없으면 무엇이 먼저 필요한지 알려 주고 학습 전에 멈춘다.
-- 체크포인트는 기본으로 `checkpoints/`(git 제외)에 쓴다. 환경 변수 `LEXIO_CHECKPOINT_DIR`로 공유 폴더를 가리킬 수 있다 (공유 방법은 Q-16).
+- 체크포인트는 기본으로 `checkpoints/`(git 제외)에 쓴다. 환경 변수 `LEXIO_CHECKPOINT_DIR`로 공유 폴더를 가리킬 수 있다 다른 실행의 선행 조건이 되는 최종 체크포인트는 GitHub Release에 `<실행 ID>.zip`으로 올려 공유한다 (D-81).
 - 평가는 스펙 2의 평가 하네스(`lexio_rl.evaluation`)를 부른다. 하네스가 없으면 정식 실행은 시작하지 않고, 빠른 확인 모드만 가짜 평가기로 파일 형식을 확인한다 (D-65).
 - `SMOKE-rule-random-smoke-s0`는 학습 없이 Random 봇을 평가만 하는 스모크 실행이다. 실행 체계와 하네스가 실제 파일까지 맞물리는지 확인한다.
 - 새 학습 방법은 `lexio_rl.experiments.interfaces.Trainer`를 구현해 `registry.py`의 `TRAINERS`에 등록하고 설정 파일의 `trainer`에 그 이름을 쓴다. 예시는 `fake.py`의 `FakeTrainer`.
