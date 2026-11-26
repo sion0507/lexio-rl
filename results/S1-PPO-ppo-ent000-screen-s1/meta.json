@@ -1,0 +1,67 @@
+{
+  "run_id": "S1-PPO-ppo-ent000-screen-s1",
+  "experiment": "S1-PPO",
+  "config_name": "ppo-ent000-screen",
+  "config": {
+    "name": "ppo-ent000-screen",
+    "extends_chain": [
+      "s1-base",
+      "s1-ppo-base",
+      "ppo-ent000-screen"
+    ],
+    "trainer": "ppo",
+    "num_players": 3,
+    "total_rounds": 7500,
+    "eval_interval": 2500,
+    "evaluation": {
+      "opponents": [
+        "Random",
+        "Greedy",
+        "Smart"
+      ],
+      "curve_deals": 300,
+      "final_deals": 3334
+    },
+    "trainer_options": {
+      "model_dim": 256,
+      "attention_heads": 4,
+      "learning_rate": 0.0003,
+      "rounds_per_update": 64,
+      "epochs": 4,
+      "minibatch_size": 256,
+      "clip_epsilon": 0.2,
+      "gae_lambda": 0.95,
+      "value_coef": 288.0,
+      "max_grad_norm": 0.5,
+      "entropy_coef": 0.0
+    },
+    "quick": false
+  },
+  "seed": 1,
+  "owner": "sion",
+  "run_by": "sion",
+  "depends_on": [],
+  "git": {
+    "commit": "71475878ffe8e73db7c94f31872aac9a30a98766",
+    "dirty_paths": []
+  },
+  "allow_dirty": false,
+  "ignore_owner": false,
+  "device_name": "cuda",
+  "device": "cuda (NVIDIA GeForce RTX 5070 Ti)",
+  "os": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "packages": {
+    "lexio-rl": "0.1.0",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cu132"
+  },
+  "evaluator": "harness",
+  "checkpoint_location": "/home/sion/Documents/projects/RL_projects/Lexio_rl/checkpoints",
+  "started_at": "2026-11-26T18:06:16+00:00",
+  "finished_at": "2026-11-26T18:28:06+00:00",
+  "total_train_seconds": 505.519,
+  "rounds_done": 7500,
+  "resumed": [],
+  "status": "finished"
+}

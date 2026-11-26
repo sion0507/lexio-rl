@@ -1,0 +1,67 @@
+{
+  "run_id": "S1-SARSA-sarsa-v1-screen-s1",
+  "experiment": "S1-SARSA",
+  "config_name": "sarsa-v1-screen",
+  "config": {
+    "name": "sarsa-v1-screen",
+    "extends_chain": [
+      "s1-base",
+      "s1-q-base",
+      "s1-sarsa-base",
+      "sarsa-v1-screen"
+    ],
+    "trainer": "sarsa",
+    "num_players": 3,
+    "total_rounds": 7500,
+    "eval_interval": 2500,
+    "evaluation": {
+      "opponents": [
+        "Random",
+        "Greedy",
+        "Smart"
+      ],
+      "curve_deals": 300,
+      "final_deals": 3334
+    },
+    "trainer_options": {
+      "model_dim": 256,
+      "attention_heads": 4,
+      "batch_size": 32,
+      "updates_per_round": 1,
+      "epsilon_start": 1.0,
+      "epsilon_end": 0.05,
+      "decay_fraction": 0.3,
+      "target_update_interval": 100,
+      "learning_rate": 0.0001,
+      "buffer_capacity": 2048
+    },
+    "quick": false
+  },
+  "seed": 1,
+  "owner": "sion",
+  "run_by": "sion",
+  "depends_on": [],
+  "git": {
+    "commit": "71475878ffe8e73db7c94f31872aac9a30a98766",
+    "dirty_paths": []
+  },
+  "allow_dirty": false,
+  "ignore_owner": false,
+  "device_name": "cuda",
+  "device": "cuda (NVIDIA GeForce RTX 5070 Ti)",
+  "os": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "packages": {
+    "lexio-rl": "0.1.0",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cu132"
+  },
+  "evaluator": "harness",
+  "checkpoint_location": "/home/sion/Documents/projects/RL_projects/Lexio_rl/checkpoints",
+  "started_at": "2026-11-26T18:09:48+00:00",
+  "finished_at": "2026-11-26T18:32:14+00:00",
+  "total_train_seconds": 498.893,
+  "rounds_done": 7500,
+  "resumed": [],
+  "status": "finished"
+}

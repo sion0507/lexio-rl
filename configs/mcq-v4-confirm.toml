@@ -1,0 +1,3 @@
+# 1단계 튜닝 확인 실행 (D-86·D-93): mcq-v4-screen을 본 학습 길이 R = 30,000(D-90)으로
+extends = "mcq-v4-screen"
+total_rounds = 30000
