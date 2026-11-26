@@ -252,6 +252,49 @@ def test_argmax_run_row_evaluates_the_ppo_checkpoint_without_training(repo):
     assert [float(row["mean_score"]) for row in rows] == [m.mean_score for m in direct]
 
 
+def test_stored_old_log_probs_match_the_batched_theta_old(tmp_path):
+    """Spec 04:101 storage format: log pi_old is recorded at sampling time."""
+    from lexio_rl.training.ppo import legal_logits_and_values
+
+    trainer = PPOTrainer(ppo_context(tmp_path))
+    decisions = trainer._play_round()
+    with torch.no_grad():
+        logits, _, _ = legal_logits_and_values(
+            trainer.model, [d.state for d in decisions], [d.legal for d in decisions])
+        recomputed = torch.log_softmax(logits, -1).gather(
+            1, torch.tensor([[d.chosen] for d in decisions])).squeeze(1)
+    stored = torch.tensor([d.old_log_prob for d in decisions])
+    assert torch.allclose(stored, recomputed, atol=1e-5)    # first-epoch ratios start at 1
+    assert all(d.old_log_prob <= 0 for d in decisions)
+    saved = decisions[0].to_saved()
+    assert set(saved) == {"seat", "hand", "public", "legal", "chosen", "old_log_prob",
+                          "reward", "last"}
+    restored = type(decisions[0]).from_saved(saved)
+    assert restored.chosen == decisions[0].chosen and restored.old_log_prob == decisions[0].old_log_prob
+
+
+@pytest.mark.parametrize("beta", [0.0, 0.01, 0.05, 0.1, 0.2])   # D-21 tuning candidates
+def test_every_entropy_coefficient_candidate_trains(tmp_path, beta):
+    trainer = PPOTrainer(ppo_context(tmp_path, entropy_coef=beta, total_rounds=2))
+    stats = trainer.train(2)
+    assert trainer.entropy_coef == beta and trainer.updates_done == 1
+    assert math.isfinite(stats["ppo_entropy"]) and stats["ppo_entropy"] >= 0
+
+
+def test_results_folder_is_found_only_for_runner_log_dirs(tmp_path):
+    """Guards the path coupling of ppo_stats.csv against changes in RepoPaths (D-85)."""
+    from lexio_rl.experiments.paths import RepoPaths
+    from lexio_rl.training.ppo import STATS_FILE
+
+    paths = RepoPaths(tmp_path / "repo")
+    for quick in (False, True):
+        context = replace(ppo_context(tmp_path), run_id="SMOKE-ppo-smoke-s0",
+                          log_dir=paths.log_dir("SMOKE-ppo-smoke-s0", quick=quick))
+        assert PPOTrainer(context).stats_path == (
+            paths.result_dir("SMOKE-ppo-smoke-s0", quick=quick) / STATS_FILE)
+    assert PPOTrainer(ppo_context(tmp_path)).stats_path is None
+
+
 def meta_options(result_dir: Path) -> dict:
     import json
 

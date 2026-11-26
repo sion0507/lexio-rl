@@ -16,7 +16,7 @@ import json
 import math
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from random import Random
 
@@ -31,10 +31,10 @@ CHECKPOINT_FILE = "ppo.pt"
 CHECKPOINT_VERSION = 1
 ADVANTAGE_EPS = 1e-8
 STATS_FILE = "ppo_stats.csv"
-STATS_COLUMNS = (
-    "rounds", "update", "decisions", "policy_loss", "value_loss", "entropy",
-    "approx_kl", "clip_fraction", "explained_variance",
+STATS_METRICS = (
+    "policy_loss", "value_loss", "entropy", "approx_kl", "clip_fraction", "explained_variance",
 )
+STATS_COLUMNS = ("rounds", "update", "decisions", *STATS_METRICS)
 OPTION_KEYS = frozenset({
     "model_dim", "attention_heads", "learning_rate", "rounds_per_update", "epochs",
     "minibatch_size", "clip_epsilon", "gae_lambda", "value_coef", "entropy_coef",
@@ -250,17 +250,20 @@ class Decision:
     state: EncodedState
     legal: tuple[Tensor, ...]
     chosen: int
+    old_log_prob: float          # log pi_old(chosen) at sampling time (spec 04:101)
     reward: float = 0.0
     last: bool = False
 
-    def to_saved(self) -> tuple:
-        return (self.seat, self.state[0], self.state[1], self.legal, self.chosen,
-                self.reward, self.last)
+    def to_saved(self) -> dict:
+        return {"seat": self.seat, "hand": self.state[0], "public": self.state[1],
+                "legal": self.legal, "chosen": self.chosen, "old_log_prob": self.old_log_prob,
+                "reward": self.reward, "last": self.last}
 
     @classmethod
-    def from_saved(cls, item: Sequence) -> "Decision":
-        seat, hand, public, legal, chosen, reward, last = item
-        return cls(int(seat), (hand, public), tuple(legal), int(chosen), float(reward), bool(last))
+    def from_saved(cls, item: Mapping) -> "Decision":
+        return cls(int(item["seat"]), (item["hand"], item["public"]), tuple(item["legal"]),
+                   int(item["chosen"]), float(item["old_log_prob"]), float(item["reward"]),
+                   bool(item["last"]))
 
 
 def _result_dir(context: TrainingContext) -> Path | None:
@@ -344,17 +347,16 @@ class PPOTrainer:
             with torch.inference_mode():
                 scores = self.model.score_actions(state, list(legal))
             chosen = sample_index(scores, self.rng)
-            decisions.append(Decision(observation.seat, state, legal, chosen))
+            old_log_prob = float(torch.log_softmax(scores.double(), -1)[chosen])
+            decisions.append(Decision(observation.seat, state, legal, chosen, old_log_prob))
             outcome = env.step(legal_actions[chosen])
             if outcome.done:
                 break
             observation = outcome.observation
         final_index = {decision.seat: i for i, decision in enumerate(decisions)}
         for seat, index in final_index.items():
-            decisions[index] = Decision(
-                seat, decisions[index].state, decisions[index].legal, decisions[index].chosen,
-                float(outcome.rewards[seat]), True,
-            )
+            decisions[index] = replace(decisions[index], reward=float(outcome.rewards[seat]),
+                                       last=True)
         return decisions
 
     # -- update ------------------------------------------------------------
@@ -368,18 +370,16 @@ class PPOTrainer:
         batch = self.pending
         size = len(batch)
         chosen = torch.tensor([d.chosen for d in batch], device=self.device)
-        # theta_old: recompute once with the same batched path used by the update.
+        # log pi_old comes from sampling time; V_old is computed once with theta_old
+        # (no update happens during the rollout, so theta_old is the current model).
+        old_log_probs_t = torch.tensor([d.old_log_prob for d in batch], dtype=torch.float32,
+                                       device=self.device)
         self.model.eval()
-        old_log_probs, old_values = [], []
         with torch.no_grad():
-            for start in range(0, size, self.minibatch_size):
-                part = batch[start:start + self.minibatch_size]
-                logits, _, values = self._forward(part)
-                index = chosen[start:start + len(part)].view(-1, 1)
-                old_log_probs.append(torch.log_softmax(logits, -1).gather(1, index).squeeze(1))
-                old_values.append(values)
-        old_log_probs_t = torch.cat(old_log_probs)
-        old_values_t = torch.cat(old_values)
+            old_values_t = torch.cat([
+                self._forward(batch[start:start + self.minibatch_size])[2]
+                for start in range(0, size, self.minibatch_size)
+            ])
         if not (torch.isfinite(old_log_probs_t).all() and torch.isfinite(old_values_t).all()):
             raise FloatingPointError("PPO rollout log-probabilities or values are not finite")
         advantages, returns = gae_by_seat(
@@ -441,7 +441,7 @@ class PPOTrainer:
             if is_new:
                 writer.writerow(STATS_COLUMNS)
             writer.writerow([self.rounds_trained, self.updates_done, int(summary["decisions"]),
-                             *(repr(float(summary[k])) for k in STATS_COLUMNS[3:])])
+                             *(repr(float(summary[k])) for k in STATS_METRICS)])
 
     def _truncate_stats(self, keep_through: int) -> None:
         """Keep only rows of updates 1..keep_through."""

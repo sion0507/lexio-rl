@@ -10,7 +10,7 @@ import torch
 
 from lexio_rl.experiments.interfaces import TrainingContext
 from lexio_rl.experiments.recorder import NullRecorder
-from lexio_rl.training.ppo import STATS_COLUMNS, STATS_FILE, PPOTrainer
+from lexio_rl.training.ppo import STATS_COLUMNS, STATS_FILE, STATS_METRICS, PPOTrainer
 
 RUN_ID = "SMOKE-ppo-smoke-s0"
 
@@ -46,7 +46,7 @@ def verify(result_dir: Path, checkpoint_dir: Path) -> dict:
     assert stats and list(stats[0]) == list(STATS_COLUMNS)
     assert [int(r["update"]) for r in stats] == list(range(1, len(stats) + 1))
     assert int(stats[-1]["rounds"]) == meta["rounds_done"]
-    assert all(math.isfinite(float(r[k])) for r in stats for k in STATS_COLUMNS[3:])
+    assert all(math.isfinite(float(r[k])) for r in stats for k in STATS_METRICS)
     entropies = [float(r["entropy"]) for r in stats]
     assert all(e >= 0 for e in entropies)
 
