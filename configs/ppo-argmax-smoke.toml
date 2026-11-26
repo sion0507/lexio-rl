@@ -1,0 +1,17 @@
+# Secondary D-33 result for the PPO smoke run: argmax evaluation of its final
+# checkpoint only (D-85). The run-list row names the PPO run in depends_on.
+trainer = "ppo_argmax"
+num_players = 3
+total_rounds = 0          # evaluation only
+eval_interval = 1         # unused without training, but required (no code defaults)
+
+[evaluation]
+opponents = ["Random", "Greedy", "Smart"]
+curve_deals = 2
+final_deals = 10
+
+[quick]
+total_rounds = 0
+eval_interval = 1
+curve_deals = 1
+final_deals = 1

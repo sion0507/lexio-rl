@@ -208,3 +208,51 @@ def test_real_spec3_quick_run_and_checkpoint(repo):
     quick = repo.root / "runs/quick"
     verify = runpy.run_path(str(root / "scripts/verify_ppo_smoke.py"))["verify"]
     verify(quick / "SMOKE-ppo-smoke-s0", quick / "checkpoints/SMOKE-ppo-smoke-s0/final")
+
+
+def test_argmax_run_row_evaluates_the_ppo_checkpoint_without_training(repo):
+    """D-33 secondary result through the unchanged Spec 3 runner (D-85)."""
+    import csv
+    import json
+
+    root = Path(__file__).resolve().parents[1]
+    config = (root / "configs/ppo-smoke.toml").read_text(encoding="utf-8")
+    repo.write("configs/ppo-smoke.toml", config.replace("model_dim = 256", "model_dim = 32"))
+    repo.write("configs/ppo-argmax-smoke.toml",
+               (root / "configs/ppo-argmax-smoke.toml").read_text(encoding="utf-8"))
+    repo.write_runs([
+        ("SMOKE-ppo-smoke-s0", "SMOKE", "ppo-smoke", 0, "", ""),
+        ("SMOKE-ppo-argmax-smoke-s0", "SMOKE", "ppo-argmax-smoke", 0, "", "SMOKE-ppo-smoke-s0"),
+    ])
+    code, output, err = repo.cli("run", "SMOKE-ppo-argmax-smoke-s0", "--quick", "--fresh")
+    assert code != 0 and "SMOKE-ppo-smoke-s0" in output + err     # PPO run must finish first
+    assert repo.cli("run", "SMOKE-ppo-smoke-s0", "--quick", "--fresh")[0] == 0
+    code, _, err = repo.cli("run", "SMOKE-ppo-argmax-smoke-s0", "--quick", "--fresh")
+    assert code == 0, err
+
+    quick = repo.root / "runs/quick"
+    result = quick / "SMOKE-ppo-argmax-smoke-s0"
+    meta = json.loads((result / "meta.json").read_text(encoding="utf-8"))
+    assert meta["status"] == "finished" and meta["rounds_done"] == 0
+    assert meta["depends_on"] == ["SMOKE-ppo-smoke-s0"]
+    with (result / "eval.csv").open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert {row["agent"] for row in rows} == {"PPO-argmax"} and len(rows) == 3
+    assert not (result / "ppo_stats.csv").exists()
+
+    # Same weights, argmax policy: identical to evaluating PPOArgmaxAgent directly.
+    trainer = PPOTrainer(TrainingContext(
+        run_id="check", seed=0, num_players=3, device="cpu",
+        options=meta_options(quick / "SMOKE-ppo-smoke-s0"), recorder=NullRecorder(),
+        log_dir=repo.root / "unused", total_rounds=2,
+    ))
+    trainer.load(quick / "checkpoints/SMOKE-ppo-smoke-s0/final")
+    direct = evaluate(lambda: PPOArgmaxAgent(trainer.model), [RandomAgent, GreedyAgent, SmartAgent],
+                      repo.root / "direct", num_players=3, num_deals=1)
+    assert [float(row["mean_score"]) for row in rows] == [m.mean_score for m in direct]
+
+
+def meta_options(result_dir: Path) -> dict:
+    import json
+
+    return json.loads((result_dir / "meta.json").read_text(encoding="utf-8"))["config"]["trainer_options"]

@@ -30,10 +30,13 @@ jobs:
         run: uv run --locked --extra cpu python -m lexio_rl.experiments run SMOKE-ppo-smoke-s0 --quick --fresh
       - name: Verify result contents, PPO statistics and resumable final checkpoint
         run: uv run --locked --extra cpu python scripts/verify_ppo_smoke.py
+      - name: Secondary argmax evaluation of the PPO checkpoint (D-33, D-85)
+        run: uv run --locked --extra cpu python -m lexio_rl.experiments run SMOKE-ppo-argmax-smoke-s0 --quick --fresh
       - name: Retain development evidence outside official results
         uses: actions/upload-artifact@v4
         with:
           name: ppo-quick-evidence
           path: |
             runs/quick/SMOKE-ppo-smoke-s0/
+            runs/quick/SMOKE-ppo-argmax-smoke-s0/
             runs/quick/checkpoints/SMOKE-ppo-smoke-s0/final/progress.json
