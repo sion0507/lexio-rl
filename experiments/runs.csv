@@ -7,4 +7,44 @@ SMOKE-mc-q-smoke-s0,SMOKE,mc-q-smoke,0,이주원,대기,,Spec 4-1 integration sm
 SMOKE-sarsa-smoke-s0,SMOKE,sarsa-smoke,0,rjqhd123,대기,,Spec 4-3 development smoke only; Q-09/Q-18 not frozen
 SMOKE-q-learning-smoke-s0,SMOKE,q-learning-smoke,0,,대기,,Spec 4-4 development smoke only; Q-09/Q-18 not frozen
 SMOKE-ppo-smoke-s0,SMOKE,ppo-smoke,0,,대기,,Spec 4-2 development smoke only; Q-09 not frozen
-SMOKE-ppo-argmax-smoke-s0,SMOKE,ppo-argmax-smoke,0,,대기,SMOKE-ppo-smoke-s0,Spec 4-2 secondary argmax evaluation of the PPO smoke checkpoint (D-33)
+SMOKE-ppo-sample-smoke-s0,SMOKE,ppo-sample-smoke,0,,대기,SMOKE-ppo-smoke-s0,Secondary sampling evaluation of the PPO smoke checkpoint (D-85·D-89)
+S1-PPO-ppo-ent000-screen-s0,S1-PPO,ppo-ent000-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-PPO-ppo-ent000-screen-s1,S1-PPO,ppo-ent000-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-PPO-ppo-ent001-screen-s0,S1-PPO,ppo-ent001-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-PPO-ppo-ent001-screen-s1,S1-PPO,ppo-ent001-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-PPO-ppo-ent005-screen-s0,S1-PPO,ppo-ent005-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-PPO-ppo-ent005-screen-s1,S1-PPO,ppo-ent005-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-PPO-ppo-ent010-screen-s0,S1-PPO,ppo-ent010-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-PPO-ppo-ent010-screen-s1,S1-PPO,ppo-ent010-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-PPO-ppo-ent020-screen-s0,S1-PPO,ppo-ent020-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-PPO-ppo-ent020-screen-s1,S1-PPO,ppo-ent020-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v1-screen-s0,S1-MC,mcq-v1-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v1-screen-s1,S1-MC,mcq-v1-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v2-screen-s0,S1-MC,mcq-v2-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v2-screen-s1,S1-MC,mcq-v2-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v3-screen-s0,S1-MC,mcq-v3-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v3-screen-s1,S1-MC,mcq-v3-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v4-screen-s0,S1-MC,mcq-v4-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v4-screen-s1,S1-MC,mcq-v4-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v5-screen-s0,S1-MC,mcq-v5-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-MC-mcq-v5-screen-s1,S1-MC,mcq-v5-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v1-screen-s0,S1-SARSA,sarsa-v1-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v1-screen-s1,S1-SARSA,sarsa-v1-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v2-screen-s0,S1-SARSA,sarsa-v2-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v2-screen-s1,S1-SARSA,sarsa-v2-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v3-screen-s0,S1-SARSA,sarsa-v3-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v3-screen-s1,S1-SARSA,sarsa-v3-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v4-screen-s0,S1-SARSA,sarsa-v4-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v4-screen-s1,S1-SARSA,sarsa-v4-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v5-screen-s0,S1-SARSA,sarsa-v5-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-SARSA-sarsa-v5-screen-s1,S1-SARSA,sarsa-v5-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v1-screen-s0,S1-QL,ql-v1-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v1-screen-s1,S1-QL,ql-v1-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v2-screen-s0,S1-QL,ql-v2-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v2-screen-s1,S1-QL,ql-v2-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v3-screen-s0,S1-QL,ql-v3-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v3-screen-s1,S1-QL,ql-v3-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v4-screen-s0,S1-QL,ql-v4-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v4-screen-s1,S1-QL,ql-v4-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v5-screen-s0,S1-QL,ql-v5-screen,0,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4
+S1-QL-ql-v5-screen-s1,S1-QL,ql-v5-screen,1,,대기,,1단계 튜닝 선별 (D-86·D-91): 7,500라운드 = R/4

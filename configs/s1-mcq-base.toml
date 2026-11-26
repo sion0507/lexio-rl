@@ -1,0 +1,3 @@
+# MC Q: 타깃 네트워크 없음 (target_update_interval 없음)
+extends = "s1-q-base"
+trainer = "mc_q"

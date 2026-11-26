@@ -1,0 +1,6 @@
+# V4 선별 실행 (ε 30%, lr 0.0003, 버퍼 L, D-86)
+extends = "s1-ql-base"
+
+[trainer_options]
+learning_rate = 0.0003
+buffer_capacity = 32768

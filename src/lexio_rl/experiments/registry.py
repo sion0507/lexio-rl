@@ -25,8 +25,8 @@ TRAINERS: dict[str, str | TrainerFactory] = {
     "sarsa": "lexio_rl.training.sarsa:SarsaTrainer",
     "q_learning": "lexio_rl.training.q_learning:QLearningTrainer",
     "ppo": "lexio_rl.training.ppo:PPOTrainer",
-    # PPO 최종 체크포인트를 argmax로 평가만 하는 실행 줄용 (D-33 보조 결과, D-85)
-    "ppo_argmax": "lexio_rl.training.ppo:PPOArgmaxEvaluator",
+    # PPO 최종 체크포인트를 샘플링으로 평가만 하는 실행 줄용 (보조 결과, D-85·D-89)
+    "ppo_sample": "lexio_rl.training.ppo:PPOSampleEvaluator",
 }
 
 # 학습기 이름 → [trainer_options] 검사 함수 "모듈:이름" (D-75).

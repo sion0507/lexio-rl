@@ -1,0 +1,5 @@
+# β = 0.2 선별 실행 (D-21)
+extends = "s1-ppo-base"
+
+[trainer_options]
+entropy_coef = 0.2

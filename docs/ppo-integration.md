@@ -13,10 +13,11 @@
 - value clipping, 학습률·clip 감소, KL 조기 종료는 쓰지 않음(D-84). 고정값의 출처는 D-82.
 - 행동 샘플링은 torch 난수가 아닌 `random.Random` 하나로 함(`sample_index`). 학습 중에는 학습기의 난수를 쓰고, 평가 때는 하네스가 좌석마다 준 난수를 씀.
 
-## 평가와 기록 (D-33, D-85)
+## 평가와 기록 (D-85, D-89)
 
-- 주 결과: `PPOAgent`(이름 `PPO`)가 정책에서 샘플링함. 하네스의 난수만 쓰므로 같은 체크포인트는 같은 평가 결과를 냄.
-- 보조 결과: `PPOArgmaxAgent`(이름 `PPO-argmax`)가 확률이 가장 높은 행동을 고름. 실행기를 고치지 않고 평가만 하는 실행 줄로 만듦(`trainer = "ppo_argmax"`, `total_rounds = 0`, `depends_on`에 PPO 실행). `PPOArgmaxEvaluator`가 선행 실행의 최종 체크포인트(`ppo.pt`)를 불러와 평가함.
+- 주 결과(D-89): `PPOArgmaxAgent`(이름 `PPO-argmax`)가 확률이 가장 높은 행동을 고름. `PPOTrainer.agent_factory()`가 이 에이전트를 돌려주므로 학습 곡선과 최종 평가가 모두 argmax임.
+- 보조 결과: `PPOAgent`(이름 `PPO`)가 정책에서 샘플링함. 하네스의 난수만 쓰므로 같은 체크포인트는 같은 평가 결과를 냄. 실행기를 고치지 않고 평가만 하는 실행 줄로 만듦(`trainer = "ppo_sample"`, `total_rounds = 0`, `depends_on`에 PPO 실행). `PPOSampleEvaluator`가 선행 실행의 최종 체크포인트(`ppo.pt`)를 불러와 평가함.
+- 처음(D-33·D-85)에는 샘플링이 주, argmax가 보조였음. Q-09 PPO 진단 뒤 D-89로 바꿈([results/spec4-pre-tuning/](../results/spec4-pre-tuning/README.md) 4절).
 - 업데이트마다 정책 손실, 가치 손실, 엔트로피, KL 근사, clip 비율, explained variance를 `results/<실행 ID>/ppo_stats.csv`에 남김(빠른 확인 모드는 `runs/quick/<실행 ID>/`). 같은 값은 상세 로그(`train_log.csv`)에도 `ppo_*` 이름으로 남음.
   - 학습기는 실행기가 넘긴 `log_dir`이 `RepoPaths.log_dir`와 같을 때만 그에 맞는 `RepoPaths.result_dir`를 찾아 씀. 그 밖의 `log_dir`(단위 테스트·스크립트)이면 결과 폴더에 쓰지 않음.
   - 중간 체크포인트에서 이어서 돌리면 그 뒤에 쓴 줄을 지우고 다시 씀. 합치기 스크립트는 이 파일을 읽지 않음(결과 파일 4개 검사에 영향 없음).
@@ -46,7 +47,7 @@
 - 자기대국 기록(모든 좌석, 마지막 차례 보상, 보상 합 0)
 - 업데이트 횟수 = epoch × 미니배치 수, 업데이트 뒤 데이터 폐기, 마지막 덜 찬 롤아웃도 학습함
 - 덜 찬 롤아웃 중간의 비트 단위 재개, 다른 설정·길이·알고리즘 체크포인트 거부, NaN 거부
-- 평가 에이전트(샘플링·argmax), 실제 Random·Greedy·동결 Smart 평가, argmax 평가기, 스펙 3 빠른 실행 결과 검증(`scripts/verify_ppo_smoke.py`)
+- 평가 에이전트(argmax·샘플링, 학습기의 평가 에이전트는 argmax), 실제 Random·Greedy·동결 Smart 평가, 샘플링 평가기, 스펙 3 빠른 실행 결과 검증(`scripts/verify_ppo_smoke.py`)
 
 `tests/test_ppo_run_id.py`
 
@@ -63,6 +64,7 @@ uv run --locked --extra cpu python scripts/verify_ppo_smoke.py
 
 ## 잠정 사항
 
-- smoke 설정(`configs/ppo-smoke.toml`)은 개발 확인용임. 학습량(Q-09)은 정해지지 않았고, `rounds_per_update`는 빠른 확인이 2라운드라 2로 둠(본 실험은 D-84의 64). 튜닝이나 성능 비교는 하지 않았음.
-- 04 문서 7절의 "배치 크기 공통"을 Q 계열 `batch_size`와 맞출지는 Q-18에서 함께 정함(D-84).
-- β 튜닝 설정(D-21)과 실제 실행 줄은 Q-21에서 추가함. 이때 설정 파일은 `extends`로 공통 값을 묶는 것을 권장함.
+- smoke 설정(`configs/ppo-smoke.toml`)은 개발 확인용임. 학습량(Q-09)은 정해지지 않았고(파일럿 측정은 [results/spec4-pre-tuning/](../results/spec4-pre-tuning/README.md)), `rounds_per_update`는 빠른 확인이 2라운드라 2로 둠(본 실험은 D-84의 64). 튜닝이나 성능 비교는 하지 않았음.
+- 04 문서 7절의 "배치 크기 공통"은 Q 계열 세 방법끼리의 공통으로 정함. PPO `minibatch_size` 256과 Q 계열 `batch_size` 32는 맞추지 않음(D-87).
+- 가치 손실 계수 c_v는 0.5 → 288로 바뀜(D-88). R/384 보상에서 c_v 0.5로는 explained variance가 0 근처에 머물렀음([results/spec4-pre-tuning/](../results/spec4-pre-tuning/README.md) 4절). smoke 설정(`configs/ppo-smoke.toml`)의 `value_coef` 0.5는 실행 체계 확인용이라 그대로 둠. 튜닝 설정 파일은 288을 씀.
+- β 튜닝 설정(D-21)과 선별 실행 줄은 D-91로 추가함(`configs/s1-ppo-base.toml` → `ppo-ent000-screen` 등).

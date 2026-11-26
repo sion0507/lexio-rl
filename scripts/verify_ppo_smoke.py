@@ -34,7 +34,7 @@ def verify(result_dir: Path, checkpoint_dir: Path) -> dict:
     assert {r["opponent"] for r in summaries} == {"Random", "Greedy", "Smart"}
     for row in summaries:
         detail = [r for r in deals if r["opponent"] == row["opponent"]]
-        assert row["agent"] == "PPO" and int(row["rounds"]) == 3
+        assert row["agent"] == "PPO-argmax" and int(row["rounds"]) == 3   # main result (D-89)
         assert {int(r["seat"]) for r in detail} == {0, 1, 2}
         scores = [float(r["score"]) for r in detail]
         assert abs(float(row["mean_score"]) - mean(scores)) < 1e-12

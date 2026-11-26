@@ -1,0 +1,16 @@
+# 1단계 튜닝 공통 값 (D-86, D-90, D-91). 선별 실행 길이 = R/4 = 7,500라운드 (R = 30,000, D-90).
+# 확인 실행(본 학습 길이 30,000)은 선별 결과가 나온 뒤 이 파일을 extends해 total_rounds만 바꿔 만든다.
+num_players = 3
+total_rounds = 7500
+eval_interval = 2500
+
+[evaluation]
+opponents = ["Random", "Greedy", "Smart"]
+curve_deals = 300     # 학습 곡선용: 평가 분배 300개 × 좌석 3 (D-91)
+final_deals = 3334    # 최종 평가: 3,334개 × 좌석 3 = 10,002라운드 (D-11)
+
+[quick]
+total_rounds = 2
+eval_interval = 1
+curve_deals = 1
+final_deals = 1

@@ -249,7 +249,7 @@ def _legal_scores(model: LexioActionScorer, observation: Observation,
 
 
 class PPOAgent:
-    """Main evaluation policy (D-33): samples using the harness-supplied RNG only."""
+    """Secondary evaluation policy (D-89): samples using the harness-supplied RNG only."""
 
     name = "PPO"
 
@@ -262,7 +262,7 @@ class PPOAgent:
 
 
 class PPOArgmaxAgent:
-    """Secondary evaluation (D-33, D-85): the most probable legal action, rng unused."""
+    """Main evaluation policy (D-89): the most probable legal action, rng unused."""
 
     name = "PPO-argmax"
 
@@ -559,23 +559,24 @@ class PPOTrainer:
         self._stats_synced = True
 
     def agent_factory(self) -> AgentFactory:
-        return lambda: PPOAgent(self.model)
+        # Curves and the final evaluation use argmax, like greedy Q methods (D-89).
+        return lambda: PPOArgmaxAgent(self.model)
 
 
-class PPOArgmaxEvaluator:
-    """Evaluation-only "trainer" for the D-33 secondary result (D-85).
+class PPOSampleEvaluator:
+    """Evaluation-only "trainer" for the secondary sampling result (D-85, D-89).
 
     The run-list row names the PPO run in ``depends_on``; its final checkpoint
-    is loaded and evaluated with ``PPOArgmaxAgent``. Use ``total_rounds = 0``.
+    is loaded and evaluated with the sampling ``PPOAgent``. Use ``total_rounds = 0``.
     """
 
-    STATE_FILE = "ppo_argmax.json"
+    STATE_FILE = "ppo_sample.json"
 
     def __init__(self, context: TrainingContext) -> None:
         if context.options:
-            raise ValueError("ppo_argmax takes no [trainer_options]")
+            raise ValueError("ppo_sample takes no [trainer_options]")
         if len(context.dependency_checkpoints) != 1:
-            raise ValueError("ppo_argmax needs exactly one PPO run in depends_on")
+            raise ValueError("ppo_sample needs exactly one PPO run in depends_on")
         (self.source, directory), = context.dependency_checkpoints.items()
         snapshot = _load_snapshot(directory)
         if snapshot["num_players"] != context.num_players:
@@ -587,7 +588,7 @@ class PPOArgmaxEvaluator:
 
     def train(self, num_rounds: int) -> Mapping[str, float]:
         if num_rounds:
-            raise ValueError("ppo_argmax only evaluates; set total_rounds = 0")
+            raise ValueError("ppo_sample only evaluates; set total_rounds = 0")
         return {}
 
     def save(self, directory: Path) -> None:
@@ -600,4 +601,4 @@ class PPOArgmaxEvaluator:
             raise ValueError(f"Checkpoint was evaluated from {saved}, not {self.source}")
 
     def agent_factory(self) -> AgentFactory:
-        return lambda: PPOArgmaxAgent(self.model)
+        return lambda: PPOAgent(self.model)
