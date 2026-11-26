@@ -48,11 +48,11 @@ S1-QL-ql-v4-screen-s0,S1-QL,ql-v4-screen,0,sion,완료,,1단계 튜닝 선별 (D
 S1-QL-ql-v4-screen-s1,S1-QL,ql-v4-screen,1,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
 S1-QL-ql-v5-screen-s0,S1-QL,ql-v5-screen,0,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
 S1-QL-ql-v5-screen-s1,S1-QL,ql-v5-screen,1,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
-S1-PPO-ppo-ent005-confirm-s100,S1-PPO,ppo-ent005-confirm,100,sion,대기,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
-S1-PPO-ppo-ent000-confirm-s100,S1-PPO,ppo-ent000-confirm,100,sion,대기,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
-S1-MC-mcq-v4-confirm-s100,S1-MC,mcq-v4-confirm,100,sion,대기,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
-S1-MC-mcq-v5-confirm-s100,S1-MC,mcq-v5-confirm,100,sion,대기,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
-S1-SARSA-sarsa-v3-confirm-s100,S1-SARSA,sarsa-v3-confirm,100,sion,대기,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
-S1-SARSA-sarsa-v5-confirm-s100,S1-SARSA,sarsa-v5-confirm,100,sion,대기,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
-S1-QL-ql-v3-confirm-s100,S1-QL,ql-v3-confirm,100,sion,대기,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
-S1-QL-ql-v1-confirm-s100,S1-QL,ql-v1-confirm,100,sion,대기,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
+S1-PPO-ppo-ent005-confirm-s100,S1-PPO,ppo-ent005-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
+S1-PPO-ppo-ent000-confirm-s100,S1-PPO,ppo-ent000-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
+S1-MC-mcq-v4-confirm-s100,S1-MC,mcq-v4-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
+S1-MC-mcq-v5-confirm-s100,S1-MC,mcq-v5-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
+S1-SARSA-sarsa-v3-confirm-s100,S1-SARSA,sarsa-v3-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
+S1-SARSA-sarsa-v5-confirm-s100,S1-SARSA,sarsa-v5-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
+S1-QL-ql-v3-confirm-s100,S1-QL,ql-v3-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
+S1-QL-ql-v1-confirm-s100,S1-QL,ql-v1-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
