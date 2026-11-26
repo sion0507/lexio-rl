@@ -1,4 +1,4 @@
-"""PPO for Spec 4-2 (#28, docs/spec/04-training.md section 3, D-82~D-85).
+"""PPO self-play trainer for Spec 4-2 (#28, docs/spec/04-training.md section 3, D-82~D-85).
 
 The policy is a softmax over the shared scorer's legal-action scores and the value
 is the scorer's linear head on the same state embedding (D-80, network.py). One
@@ -11,16 +11,35 @@ checked on short hand-made trajectories.
 """
 from __future__ import annotations
 
+import csv
+import json
 import math
-from collections.abc import Sequence
+import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
 from random import Random
 
 import torch
-from torch import Tensor
+from torch import Tensor, nn
 
-from .network import LexioActionScorer
+from lexio_rl.environment import Action, LexioEnv, Observation
+from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
+from .network import LexioActionScorer, encode_action, encode_observation
 
+CHECKPOINT_FILE = "ppo.pt"
+CHECKPOINT_VERSION = 1
 ADVANTAGE_EPS = 1e-8
+STATS_FILE = "ppo_stats.csv"
+STATS_COLUMNS = (
+    "rounds", "update", "decisions", "policy_loss", "value_loss", "entropy",
+    "approx_kl", "clip_fraction", "explained_variance",
+)
+OPTION_KEYS = frozenset({
+    "model_dim", "attention_heads", "learning_rate", "rounds_per_update", "epochs",
+    "minibatch_size", "clip_epsilon", "gae_lambda", "value_coef", "entropy_coef",
+    "max_grad_norm",
+})
 
 EncodedState = tuple[Tensor, Tensor]
 
@@ -174,3 +193,384 @@ def sample_index(logits: Tensor | Sequence[float], rng: Random) -> int:
         if threshold < cumulative:
             return index
     return len(weights) - 1
+
+
+# ---------------------------------------------------------------------------
+# Agents (evaluation)
+# ---------------------------------------------------------------------------
+
+def _legal_scores(model: LexioActionScorer, observation: Observation,
+                  legal_actions: Sequence[Action]) -> Tensor:
+    if not legal_actions:
+        raise ValueError("No legal actions")
+    model.eval()
+    with torch.inference_mode():
+        scores = model.score_actions(encode_observation(observation),
+                                     [encode_action(a) for a in legal_actions])
+    if not torch.isfinite(scores).all():
+        raise FloatingPointError("PPO action scores are not finite")
+    return scores
+
+
+class PPOAgent:
+    """Main evaluation policy (D-33): samples using the harness-supplied RNG only."""
+
+    name = "PPO"
+
+    def __init__(self, model: LexioActionScorer) -> None:
+        self.model = model
+
+    def select_action(self, observation: Observation, legal_actions: Sequence[Action],
+                      rng: Random) -> Action:
+        return legal_actions[sample_index(_legal_scores(self.model, observation, legal_actions), rng)]
+
+
+class PPOArgmaxAgent:
+    """Secondary evaluation (D-33, D-85): the most probable legal action, rng unused."""
+
+    name = "PPO-argmax"
+
+    def __init__(self, model: LexioActionScorer) -> None:
+        self.model = model
+
+    def select_action(self, observation: Observation, legal_actions: Sequence[Action],
+                      rng: Random) -> Action:
+        return legal_actions[int(_legal_scores(self.model, observation, legal_actions).argmax())]
+
+
+# ---------------------------------------------------------------------------
+# Trainer
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Decision:
+    """One self-play decision kept until the next PPO update (spec 04:101)."""
+
+    seat: int
+    state: EncodedState
+    legal: tuple[Tensor, ...]
+    chosen: int
+    reward: float = 0.0
+    last: bool = False
+
+    def to_saved(self) -> tuple:
+        return (self.seat, self.state[0], self.state[1], self.legal, self.chosen,
+                self.reward, self.last)
+
+    @classmethod
+    def from_saved(cls, item: Sequence) -> "Decision":
+        seat, hand, public, legal, chosen, reward, last = item
+        return cls(int(seat), (hand, public), tuple(legal), int(chosen), float(reward), bool(last))
+
+
+def _result_dir(context: TrainingContext) -> Path | None:
+    """Where the runner keeps this run's committed results, derived from log_dir.
+
+    The Spec 3 runner passes ``RepoPaths.log_dir`` (``runs/<id>`` or
+    ``runs/quick/<id>/logs``); the matching ``RepoPaths.result_dir`` is used so
+    the runner itself needs no change. Any other log_dir (unit tests, scripts)
+    returns None and the PPO statistics stay in the detailed log only.
+    """
+    from lexio_rl.experiments.paths import RepoPaths
+
+    log_dir = Path(context.log_dir)
+    for depth, quick in ((1, False), (3, True)):
+        if len(log_dir.parents) <= depth:
+            continue
+        paths = RepoPaths(log_dir.parents[depth])
+        if paths.log_dir(context.run_id, quick=quick) == log_dir:
+            return paths.result_dir(context.run_id, quick=quick)
+    return None
+
+
+class PPOTrainer:
+    """Spec 3 Trainer protocol: train / save / load / agent_factory."""
+
+    algorithm = "ppo"
+
+    def __init__(self, context: TrainingContext) -> None:
+        self.context = context
+        options = dict(context.options)
+        missing = sorted(OPTION_KEYS.difference(options))
+        if missing:
+            raise ValueError("PPO requires explicit [trainer_options] values: " + ", ".join(missing))
+        unknown = sorted(set(options).difference(OPTION_KEYS))
+        if unknown:
+            raise ValueError("Unknown PPO [trainer_options] keys: " + ", ".join(unknown))
+        if context.total_rounds is None or context.total_rounds < 0:
+            raise ValueError("PPO requires the run's total_rounds from the Spec 3 runner")
+        self.rounds_per_update = int(options["rounds_per_update"])
+        self.epochs = int(options["epochs"])
+        self.minibatch_size = int(options["minibatch_size"])
+        self.clip_epsilon = float(options["clip_epsilon"])
+        self.gae_lambda = float(options["gae_lambda"])
+        self.value_coef = float(options["value_coef"])
+        self.entropy_coef = float(options["entropy_coef"])
+        self.max_grad_norm = float(options["max_grad_norm"])
+        learning_rate = float(options["learning_rate"])
+        if (min(self.rounds_per_update, self.epochs, self.minibatch_size) <= 0
+                or not 0 < self.clip_epsilon < 1 or not 0 <= self.gae_lambda <= 1
+                or self.value_coef < 0 or self.entropy_coef < 0
+                or self.max_grad_norm <= 0 or learning_rate <= 0):
+            raise ValueError("Invalid PPO training options")
+        self.total_rounds = int(context.total_rounds)
+        self.device = torch.device(context.device)
+        self.rng = Random(context.seed)
+        torch.manual_seed(context.seed % (1 << 63))
+        self.model = LexioActionScorer(
+            dim=int(options["model_dim"]), heads=int(options["attention_heads"]),
+        ).to(self.device)
+        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=learning_rate)
+        self.rounds_trained = 0
+        self.updates_done = 0
+        self.optimizer_steps = 0
+        self.pending: list[Decision] = []
+        self.pending_rounds = 0
+        result_dir = _result_dir(context)
+        self.stats_path = result_dir / STATS_FILE if result_dir is not None else None
+        self._stats_synced = False
+
+    # -- self-play ---------------------------------------------------------
+
+    def _play_round(self) -> list[Decision]:
+        env = LexioEnv()
+        observation = env.reset(self.context.num_players, seed=self.rng.getrandbits(64))
+        decisions: list[Decision] = []
+        self.model.eval()
+        while True:
+            legal_actions = env.legal_actions()
+            state = encode_observation(observation)
+            legal = tuple(encode_action(action) for action in legal_actions)
+            with torch.inference_mode():
+                scores = self.model.score_actions(state, list(legal))
+            chosen = sample_index(scores, self.rng)
+            decisions.append(Decision(observation.seat, state, legal, chosen))
+            outcome = env.step(legal_actions[chosen])
+            if outcome.done:
+                break
+            observation = outcome.observation
+        final_index = {decision.seat: i for i, decision in enumerate(decisions)}
+        for seat, index in final_index.items():
+            decisions[index] = Decision(
+                seat, decisions[index].state, decisions[index].legal, decisions[index].chosen,
+                float(outcome.rewards[seat]), True,
+            )
+        return decisions
+
+    # -- update ------------------------------------------------------------
+
+    def _forward(self, batch: Sequence[Decision]) -> tuple[Tensor, Tensor, Tensor]:
+        return legal_logits_and_values(
+            self.model, [d.state for d in batch], [d.legal for d in batch]
+        )
+
+    def _update(self) -> dict[str, float]:
+        batch = self.pending
+        size = len(batch)
+        chosen = torch.tensor([d.chosen for d in batch], device=self.device)
+        # theta_old: recompute once with the same batched path used by the update.
+        self.model.eval()
+        old_log_probs, old_values = [], []
+        with torch.no_grad():
+            for start in range(0, size, self.minibatch_size):
+                part = batch[start:start + self.minibatch_size]
+                logits, _, values = self._forward(part)
+                index = chosen[start:start + len(part)].view(-1, 1)
+                old_log_probs.append(torch.log_softmax(logits, -1).gather(1, index).squeeze(1))
+                old_values.append(values)
+        old_log_probs_t = torch.cat(old_log_probs)
+        old_values_t = torch.cat(old_values)
+        if not (torch.isfinite(old_log_probs_t).all() and torch.isfinite(old_values_t).all()):
+            raise FloatingPointError("PPO rollout log-probabilities or values are not finite")
+        advantages, returns = gae_by_seat(
+            [d.seat for d in batch], [d.last for d in batch], [d.reward for d in batch],
+            old_values_t.cpu(), self.gae_lambda,
+        )
+        advantages, returns = advantages.to(self.device), returns.to(self.device)
+
+        self.model.train()
+        totals: dict[str, float] = {}
+        steps = 0
+        for _ in range(self.epochs):
+            order = list(range(size))
+            self.rng.shuffle(order)
+            for start in range(0, size, self.minibatch_size):
+                rows = order[start:start + self.minibatch_size]
+                index = torch.tensor(rows, device=self.device)
+                logits, mask, values = self._forward([batch[i] for i in rows])
+                loss, stats = ppo_loss(
+                    logits, mask, chosen[index], old_log_probs_t[index], advantages[index],
+                    returns[index], values, clip_epsilon=self.clip_epsilon,
+                    value_coef=self.value_coef, entropy_coef=self.entropy_coef,
+                )
+                if not torch.isfinite(loss):
+                    raise FloatingPointError("PPO loss is not finite")
+                self.optimizer.zero_grad(set_to_none=True)
+                loss.backward()
+                nn.utils.clip_grad_norm_(self.model.parameters(), self.max_grad_norm)
+                self.optimizer.step()
+                self.optimizer_steps += 1
+                steps += 1
+                for key, value in stats.items():
+                    totals[key] = totals.get(key, 0.0) + value
+        self.updates_done += 1
+        variance = float(returns.var(unbiased=False)) if size > 1 else 0.0
+        residual = float((returns - old_values_t).var(unbiased=False)) if size > 1 else 0.0
+        summary = {key: value / steps for key, value in totals.items()}
+        summary["explained_variance"] = 1.0 - residual / variance if variance > 0 else 0.0
+        summary["decisions"] = float(size)
+        self.pending = []
+        self.pending_rounds = 0
+        self._write_stats(summary)
+        return summary
+
+    # -- results-folder statistics (D-85) -------------------------------------
+
+    def _write_stats(self, summary: Mapping[str, float]) -> None:
+        if self.stats_path is None:
+            return
+        if not self._stats_synced:
+            # Rows from an interrupted attempt after the resumed point (or from a
+            # restart without any checkpoint) are recomputed, so drop them first.
+            self._truncate_stats(keep_through=self.updates_done - 1)
+            self._stats_synced = True
+        self.stats_path.parent.mkdir(parents=True, exist_ok=True)
+        is_new = not self.stats_path.is_file()
+        with self.stats_path.open("a", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file, lineterminator="\n")
+            if is_new:
+                writer.writerow(STATS_COLUMNS)
+            writer.writerow([self.rounds_trained, self.updates_done, int(summary["decisions"]),
+                             *(repr(float(summary[k])) for k in STATS_COLUMNS[3:])])
+
+    def _truncate_stats(self, keep_through: int) -> None:
+        """Keep only rows of updates 1..keep_through."""
+        if self.stats_path is None or not self.stats_path.is_file():
+            return
+        with self.stats_path.open(encoding="utf-8", newline="") as file:
+            rows = list(csv.reader(file))
+        kept = rows[:1] + [row for row in rows[1:] if row and int(row[1]) <= keep_through]
+        with self.stats_path.open("w", encoding="utf-8", newline="") as file:
+            csv.writer(file, lineterminator="\n").writerows(kept)
+
+    # -- Spec 3 protocol -----------------------------------------------------
+
+    def train(self, num_rounds: int) -> Mapping[str, float]:
+        if num_rounds < 0:
+            raise ValueError("num_rounds must be nonnegative")
+        if self.rounds_trained + num_rounds > self.total_rounds:
+            raise ValueError("Training past the run's total_rounds")
+        rollout_seconds = update_seconds = 0.0
+        updates: list[dict[str, float]] = []
+        for _ in range(num_rounds):
+            started = time.perf_counter()
+            self.pending.extend(self._play_round())
+            rollout_seconds += time.perf_counter() - started
+            self.pending_rounds += 1
+            self.rounds_trained += 1
+            # Leftover rounds at the end of the run are trained on, not dropped.
+            if self.pending_rounds == self.rounds_per_update or self.rounds_trained == self.total_rounds:
+                started = time.perf_counter()
+                updates.append(self._update())
+                update_seconds += time.perf_counter() - started
+        stats = {f"ppo_{key}": sum(u[key] for u in updates) / len(updates)
+                 for key in (updates[0] if updates else ())}
+        stats.update(
+            ppo_rounds=float(self.rounds_trained), ppo_updates=float(self.updates_done),
+            ppo_optimizer_steps=float(self.optimizer_steps),
+            ppo_pending_rounds=float(self.pending_rounds),
+            ppo_rollout_seconds=rollout_seconds, ppo_update_seconds=update_seconds,
+        )
+        return stats
+
+    def save(self, directory: Path) -> None:
+        directory.mkdir(parents=True, exist_ok=True)
+        snapshot = {
+            "version": CHECKPOINT_VERSION, "algorithm": self.algorithm,
+            "options": dict(self.context.options), "num_players": self.context.num_players,
+            "total_rounds": self.total_rounds,
+            "model": self.model.state_dict(), "optimizer": self.optimizer.state_dict(),
+            "rng": self.rng.getstate(), "torch_rng": torch.get_rng_state(),
+            "rounds_trained": self.rounds_trained, "updates_done": self.updates_done,
+            "optimizer_steps": self.optimizer_steps, "pending_rounds": self.pending_rounds,
+            # Rounds collected since the last update (bit-exact resume across chunks).
+            "pending": [d.to_saved() for d in self.pending],
+        }
+        if self.device.type == "cuda":
+            snapshot["cuda_rng"] = torch.cuda.get_rng_state_all()
+        if self.device.type == "mps" and hasattr(torch, "mps"):
+            snapshot["mps_rng"] = torch.mps.get_rng_state()
+        temporary = directory / (CHECKPOINT_FILE + ".tmp")
+        torch.save(snapshot, temporary)
+        temporary.replace(directory / CHECKPOINT_FILE)
+
+    def load(self, directory: Path) -> None:
+        snapshot = torch.load(directory / CHECKPOINT_FILE, map_location="cpu", weights_only=True)
+        if snapshot.get("version") != CHECKPOINT_VERSION or snapshot.get("algorithm") != self.algorithm:
+            raise ValueError("Unsupported PPO checkpoint version or algorithm")
+        if (snapshot["options"] != dict(self.context.options)
+                or snapshot["num_players"] != self.context.num_players):
+            raise ValueError("Checkpoint configuration differs from this run")
+        if snapshot["total_rounds"] != self.total_rounds:
+            raise ValueError("Checkpoint total_rounds differs from this run")
+        self.model.load_state_dict(snapshot["model"])
+        self.optimizer.load_state_dict(snapshot["optimizer"])
+        self.rng.setstate(snapshot["rng"])
+        torch.set_rng_state(snapshot["torch_rng"])
+        if self.device.type == "cuda" and "cuda_rng" in snapshot:
+            torch.cuda.set_rng_state_all(snapshot["cuda_rng"])
+        if self.device.type == "mps" and "mps_rng" in snapshot:
+            torch.mps.set_rng_state(snapshot["mps_rng"])
+        self.rounds_trained = int(snapshot["rounds_trained"])
+        self.updates_done = int(snapshot["updates_done"])
+        self.optimizer_steps = int(snapshot["optimizer_steps"])
+        self.pending_rounds = int(snapshot["pending_rounds"])
+        self.pending = [Decision.from_saved(item) for item in snapshot["pending"]]
+        self._truncate_stats(keep_through=self.updates_done)
+        self._stats_synced = True
+
+    def agent_factory(self) -> AgentFactory:
+        return lambda: PPOAgent(self.model)
+
+
+class PPOArgmaxEvaluator:
+    """Evaluation-only "trainer" for the D-33 secondary result (D-85).
+
+    The run-list row names the PPO run in ``depends_on``; its final checkpoint
+    is loaded and evaluated with ``PPOArgmaxAgent``. Use ``total_rounds = 0``.
+    """
+
+    STATE_FILE = "ppo_argmax.json"
+
+    def __init__(self, context: TrainingContext) -> None:
+        if context.options:
+            raise ValueError("ppo_argmax takes no [trainer_options]")
+        if len(context.dependency_checkpoints) != 1:
+            raise ValueError("ppo_argmax needs exactly one PPO run in depends_on")
+        (self.source, directory), = context.dependency_checkpoints.items()
+        snapshot = torch.load(Path(directory) / CHECKPOINT_FILE, map_location="cpu",
+                              weights_only=True)
+        if snapshot.get("version") != CHECKPOINT_VERSION or snapshot.get("algorithm") != "ppo":
+            raise ValueError(f"{self.source} is not a PPO checkpoint")
+        options = snapshot["options"]
+        self.model = LexioActionScorer(dim=int(options["model_dim"]),
+                                       heads=int(options["attention_heads"]))
+        self.model.load_state_dict(snapshot["model"])
+        self.model.to(torch.device(context.device)).eval()
+
+    def train(self, num_rounds: int) -> Mapping[str, float]:
+        if num_rounds:
+            raise ValueError("ppo_argmax only evaluates; set total_rounds = 0")
+        return {}
+
+    def save(self, directory: Path) -> None:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / self.STATE_FILE).write_text(json.dumps({"source": self.source}), encoding="utf-8")
+
+    def load(self, directory: Path) -> None:
+        saved = json.loads((directory / self.STATE_FILE).read_text(encoding="utf-8"))["source"]
+        if saved != self.source:
+            raise ValueError(f"Checkpoint was evaluated from {saved}, not {self.source}")
+
+    def agent_factory(self) -> AgentFactory:
+        return lambda: PPOArgmaxAgent(self.model)

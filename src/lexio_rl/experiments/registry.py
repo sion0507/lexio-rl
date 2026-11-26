@@ -24,8 +24,9 @@ TRAINERS: dict[str, str | TrainerFactory] = {
     "mc_q": "lexio_rl.training.mc_q:MonteCarloQTrainer",
     "sarsa": "lexio_rl.training.sarsa:SarsaTrainer",
     "q_learning": "lexio_rl.training.q_learning:QLearningTrainer",
-    # 스펙 4에서 추가:
-    # "ppo": "lexio_rl.training.ppo:PPOTrainer",
+    "ppo": "lexio_rl.training.ppo:PPOTrainer",
+    # PPO 최종 체크포인트를 argmax로 평가만 하는 실행 줄용 (D-33 보조 결과, D-85)
+    "ppo_argmax": "lexio_rl.training.ppo:PPOArgmaxEvaluator",
 }
 
 OPPONENTS: dict[str, str | AgentFactory] = {

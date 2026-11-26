@@ -1,0 +1,196 @@
+"""Spec 4-2 PPO (#28): trainer, checkpoints, agents and real Spec 2 evaluation."""
+import math
+from dataclasses import replace
+from pathlib import Path
+from random import Random
+
+import pytest
+
+torch = pytest.importorskip("torch")
+
+from lexio_rl import LexioEnv
+from lexio_rl.agents import GreedyAgent, RandomAgent, SmartAgent
+from lexio_rl.evaluation import evaluate
+from lexio_rl.experiments.interfaces import TrainingContext
+from lexio_rl.experiments.recorder import NullRecorder
+from lexio_rl.training.network import encode_action, encode_observation
+from lexio_rl.training.ppo import (
+    CHECKPOINT_FILE, PPOAgent, PPOArgmaxAgent, PPOArgmaxEvaluator, PPOTrainer,
+)
+from test_sarsa import equal_nested
+
+OPTIONS = {
+    "model_dim": 32, "attention_heads": 4, "learning_rate": 3e-4,
+    "rounds_per_update": 2, "epochs": 2, "minibatch_size": 16,
+    "clip_epsilon": 0.2, "gae_lambda": 0.95, "value_coef": 0.5,
+    "entropy_coef": 0.01, "max_grad_norm": 0.5,
+}
+
+
+def ppo_context(path: Path, *, seed: int = 13, total_rounds: int = 5, **options) -> TrainingContext:
+    return TrainingContext(
+        run_id="ppo-test", seed=seed, num_players=3, device="cpu",
+        options={**OPTIONS, **options}, recorder=NullRecorder(), log_dir=path,
+        total_rounds=total_rounds,
+    )
+
+
+def snapshot(trainer: PPOTrainer, directory: Path) -> dict:
+    trainer.save(directory)
+    return torch.load(directory / CHECKPOINT_FILE, weights_only=True)
+
+
+# Explicit options only (no code defaults, no Q-method keys).
+
+def test_missing_and_foreign_options_are_rejected(tmp_path):
+    options = dict(OPTIONS)
+    del options["entropy_coef"]
+    with pytest.raises(ValueError, match="entropy_coef"):
+        PPOTrainer(replace(ppo_context(tmp_path), options=options))
+    with pytest.raises(ValueError, match="epsilon_start"):
+        PPOTrainer(ppo_context(tmp_path, epsilon_start=1.0))
+    with pytest.raises(ValueError, match="Invalid"):
+        PPOTrainer(ppo_context(tmp_path, clip_epsilon=0.0))
+    with pytest.raises(ValueError, match="total_rounds"):
+        PPOTrainer(replace(ppo_context(tmp_path), total_rounds=None))
+
+
+# Self-play records what the update needs (spec 04:101).
+
+def test_self_play_records_every_seat_with_terminal_rewards(tmp_path):
+    trainer = PPOTrainer(ppo_context(tmp_path))
+    decisions = trainer._play_round()
+    assert {d.seat for d in decisions} == {0, 1, 2}
+    finals = [d for d in decisions if d.last]
+    assert sorted(d.seat for d in finals) == [0, 1, 2]
+    assert sum(d.reward for d in finals) == pytest.approx(0.0, abs=1e-12)    # pairwise settlement
+    assert all(d.reward == 0.0 for d in decisions if not d.last)
+    assert all(0 <= d.chosen < len(d.legal) for d in decisions)
+    assert all(-1.0 <= d.reward <= 1.0 for d in decisions)                    # R/c (D-58)
+
+
+def test_update_runs_epochs_over_minibatches_then_discards_the_rollout(tmp_path):
+    trainer = PPOTrainer(ppo_context(tmp_path, rounds_per_update=2))
+    before = {k: v.clone() for k, v in trainer.model.state_dict().items()}
+    trainer.train(1)
+    assert trainer.updates_done == 0 and trainer.pending_rounds == 1 and trainer.pending
+    decisions_first = len(trainer.pending)
+    stats = trainer.train(1)
+    assert trainer.updates_done == 1 and trainer.pending == [] and trainer.pending_rounds == 0
+    decisions = int(stats["ppo_decisions"])
+    assert decisions > decisions_first
+    assert trainer.optimizer_steps == 2 * math.ceil(decisions / 16)        # epochs x minibatches
+    assert any(not torch.equal(before[k], v) for k, v in trainer.model.state_dict().items())
+    for key in ("ppo_policy_loss", "ppo_value_loss", "ppo_entropy", "ppo_approx_kl",
+                "ppo_clip_fraction", "ppo_explained_variance"):
+        assert math.isfinite(stats[key])
+
+
+def test_last_partial_rollout_is_trained_at_total_rounds(tmp_path):
+    trainer = PPOTrainer(ppo_context(tmp_path, total_rounds=3, rounds_per_update=2))
+    trainer.train(3)
+    assert trainer.updates_done == 2 and trainer.pending == []
+    with pytest.raises(ValueError, match="total_rounds"):
+        trainer.train(1)
+
+
+# Chunk-independent, bit-exact resume including a half-full rollout.
+
+def test_resume_mid_rollout_is_bit_exact(tmp_path):
+    straight = PPOTrainer(ppo_context(tmp_path / "a"))
+    straight.train(5)
+    expected = snapshot(straight, tmp_path / "a-final")
+
+    first = PPOTrainer(ppo_context(tmp_path / "b"))
+    first.train(3)                       # one update done, one round pending
+    assert first.pending_rounds == 1
+    first.save(tmp_path / "b-mid")
+    resumed = PPOTrainer(ppo_context(tmp_path / "b"))
+    resumed.load(tmp_path / "b-mid")
+    assert resumed.pending_rounds == 1 and len(resumed.pending) == len(first.pending)
+    resumed.train(1)
+    resumed.train(1)
+    equal_nested(expected, snapshot(resumed, tmp_path / "b-final"))
+
+
+def test_checkpoint_mismatches_are_rejected(tmp_path):
+    trainer = PPOTrainer(ppo_context(tmp_path))
+    trainer.train(1)
+    trainer.save(tmp_path / "ckpt")
+    assert not list((tmp_path / "ckpt").glob("*.tmp"))       # atomic save leaves no temp file
+    with pytest.raises(ValueError, match="configuration"):
+        PPOTrainer(ppo_context(tmp_path, entropy_coef=0.05)).load(tmp_path / "ckpt")
+    with pytest.raises(ValueError, match="total_rounds"):
+        PPOTrainer(ppo_context(tmp_path, total_rounds=6)).load(tmp_path / "ckpt")
+    data = torch.load(tmp_path / "ckpt" / CHECKPOINT_FILE, weights_only=True)
+    data["algorithm"] = "sarsa.pt"
+    torch.save(data, tmp_path / "ckpt" / CHECKPOINT_FILE)
+    with pytest.raises(ValueError, match="algorithm"):
+        PPOTrainer(ppo_context(tmp_path)).load(tmp_path / "ckpt")
+
+
+def test_nonfinite_scores_are_rejected(tmp_path, monkeypatch):
+    trainer = PPOTrainer(ppo_context(tmp_path))
+    env = LexioEnv()
+    obs = env.reset(3, seed=7)
+    monkeypatch.setattr(trainer.model, "score_actions",
+                        lambda state, actions: torch.full((len(actions),), float("nan")))
+    with pytest.raises(FloatingPointError):
+        PPOAgent(trainer.model).select_action(obs, env.legal_actions(), Random(0))
+    with pytest.raises(FloatingPointError):
+        PPOArgmaxAgent(trainer.model).select_action(obs, env.legal_actions(), Random(0))
+    with pytest.raises(FloatingPointError):
+        trainer._play_round()
+
+
+# Evaluation agents: sampling is the main result, argmax the secondary one (D-33).
+
+def test_agents_choose_legal_actions_and_only_sampling_uses_the_rng(tmp_path):
+    trainer = PPOTrainer(ppo_context(tmp_path))
+    env = LexioEnv()
+    obs = env.reset(3, seed=3)
+    legal = env.legal_actions()
+    sampler, greedy = PPOAgent(trainer.model), PPOArgmaxAgent(trainer.model)
+    assert sampler.select_action(obs, legal, Random(5)) == sampler.select_action(obs, legal, Random(5))
+    rng = Random(1)
+    state = rng.getstate()
+    choice = greedy.select_action(obs, legal, rng)
+    assert rng.getstate() == state and choice in legal
+    with torch.no_grad():
+        scores = trainer.model.score_actions(encode_observation(obs),
+                                             [encode_action(a) for a in legal])
+    assert choice == legal[int(scores.argmax())]
+    assert sampler.name == "PPO" and greedy.name == "PPO-argmax"
+
+
+def test_actual_frozen_evaluation_all_opponents(tmp_path):
+    trainer = PPOTrainer(ppo_context(tmp_path))
+    trainer.train(2)
+    metrics = evaluate(trainer.agent_factory(), [RandomAgent, GreedyAgent, SmartAgent],
+                       tmp_path / "eval", num_players=3, num_deals=1)
+    assert {m.opponent for m in metrics} == {"Random", "Greedy", "Smart"}
+    assert all(m.agent == "PPO" and m.rounds == 3 for m in metrics)
+    again = evaluate(trainer.agent_factory(), [SmartAgent], tmp_path / "eval2",
+                     num_players=3, num_deals=1)
+    assert again[0].mean_score == metrics[2].mean_score     # harness RNG makes sampling reproducible
+
+
+def test_argmax_evaluator_loads_the_ppo_final_checkpoint(tmp_path):
+    trainer = PPOTrainer(ppo_context(tmp_path))
+    trainer.train(2)
+    trainer.save(tmp_path / "final")
+    context = replace(ppo_context(tmp_path, total_rounds=0), options={},
+                      dependency_checkpoints={"SMOKE-ppo-smoke-s0": tmp_path / "final"})
+    evaluator = PPOArgmaxEvaluator(context)
+    for name, tensor in trainer.model.state_dict().items():
+        assert torch.equal(tensor, evaluator.model.state_dict()[name])
+    assert isinstance(evaluator.agent_factory()(), PPOArgmaxAgent)
+    assert evaluator.train(0) == {}
+    with pytest.raises(ValueError):
+        evaluator.train(1)
+    evaluator.save(tmp_path / "own")
+    evaluator.load(tmp_path / "own")
+    with pytest.raises(ValueError, match="trainer_options"):
+        PPOArgmaxEvaluator(replace(context, options={"x": 1}))
+    with pytest.raises(ValueError, match="depends_on"):
+        PPOArgmaxEvaluator(replace(context, dependency_checkpoints={}))
