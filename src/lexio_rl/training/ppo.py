@@ -266,6 +266,18 @@ class Decision:
                    bool(item["last"]))
 
 
+def _build_model(options: Mapping) -> LexioActionScorer:
+    return LexioActionScorer(dim=int(options["model_dim"]), heads=int(options["attention_heads"]))
+
+
+def _load_snapshot(directory: Path) -> dict:
+    """Read ``ppo.pt`` and refuse other versions or algorithms (e.g. a SARSA checkpoint)."""
+    snapshot = torch.load(Path(directory) / CHECKPOINT_FILE, map_location="cpu", weights_only=True)
+    if snapshot.get("version") != CHECKPOINT_VERSION or snapshot.get("algorithm") != PPOTrainer.algorithm:
+        raise ValueError(f"Unsupported PPO checkpoint version or algorithm in {directory}")
+    return snapshot
+
+
 def _result_dir(context: TrainingContext) -> Path | None:
     """Where the runner keeps this run's committed results, derived from log_dir.
 
@@ -320,9 +332,7 @@ class PPOTrainer:
         self.device = torch.device(context.device)
         self.rng = Random(context.seed)
         torch.manual_seed(context.seed % (1 << 63))
-        self.model = LexioActionScorer(
-            dim=int(options["model_dim"]), heads=int(options["attention_heads"]),
-        ).to(self.device)
+        self.model = _build_model(options).to(self.device)
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=learning_rate)
         self.rounds_trained = 0
         self.updates_done = 0
@@ -505,9 +515,7 @@ class PPOTrainer:
         temporary.replace(directory / CHECKPOINT_FILE)
 
     def load(self, directory: Path) -> None:
-        snapshot = torch.load(directory / CHECKPOINT_FILE, map_location="cpu", weights_only=True)
-        if snapshot.get("version") != CHECKPOINT_VERSION or snapshot.get("algorithm") != self.algorithm:
-            raise ValueError("Unsupported PPO checkpoint version or algorithm")
+        snapshot = _load_snapshot(directory)
         if (snapshot["options"] != dict(self.context.options)
                 or snapshot["num_players"] != self.context.num_players):
             raise ValueError("Checkpoint configuration differs from this run")
@@ -548,13 +556,11 @@ class PPOArgmaxEvaluator:
         if len(context.dependency_checkpoints) != 1:
             raise ValueError("ppo_argmax needs exactly one PPO run in depends_on")
         (self.source, directory), = context.dependency_checkpoints.items()
-        snapshot = torch.load(Path(directory) / CHECKPOINT_FILE, map_location="cpu",
-                              weights_only=True)
-        if snapshot.get("version") != CHECKPOINT_VERSION or snapshot.get("algorithm") != "ppo":
-            raise ValueError(f"{self.source} is not a PPO checkpoint")
-        options = snapshot["options"]
-        self.model = LexioActionScorer(dim=int(options["model_dim"]),
-                                       heads=int(options["attention_heads"]))
+        snapshot = _load_snapshot(directory)
+        if snapshot["num_players"] != context.num_players:
+            raise ValueError(f"{self.source} was trained for {snapshot['num_players']} players, "
+                             f"not {context.num_players}")
+        self.model = _build_model(snapshot["options"])
         self.model.load_state_dict(snapshot["model"])
         self.model.to(torch.device(context.device)).eval()
 

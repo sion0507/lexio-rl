@@ -194,6 +194,8 @@ def test_argmax_evaluator_loads_the_ppo_final_checkpoint(tmp_path):
         PPOArgmaxEvaluator(replace(context, options={"x": 1}))
     with pytest.raises(ValueError, match="depends_on"):
         PPOArgmaxEvaluator(replace(context, dependency_checkpoints={}))
+    with pytest.raises(ValueError, match="players"):
+        PPOArgmaxEvaluator(replace(context, num_players=4))
 
 
 def test_real_spec3_quick_run_and_checkpoint(repo):
