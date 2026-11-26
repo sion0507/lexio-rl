@@ -1,0 +1,39 @@
+name: Spec 4-2 PPO integration
+
+on:
+  push:
+    branches: [28-ppo]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ppo-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked Python 3.13 CPU PyTorch environment
+        run: uv sync --locked --extra cpu
+      - name: Require CPU PyTorch (no optional dependency skips)
+        run: uv run --locked --extra cpu python -c "import torch; print(torch.__version__); assert torch.version.cuda is None"
+      - name: Full repository tests including exact PPO restart
+        run: uv run --locked --extra cpu pytest -q
+      - name: Actual PPO self-play and Spec 2 quick evaluation
+        run: uv run --locked --extra cpu python -m lexio_rl.experiments run SMOKE-ppo-smoke-s0 --quick --fresh
+      - name: Verify result contents, PPO statistics and resumable final checkpoint
+        run: uv run --locked --extra cpu python scripts/verify_ppo_smoke.py
+      - name: Retain development evidence outside official results
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppo-quick-evidence
+          path: |
+            runs/quick/SMOKE-ppo-smoke-s0/
+            runs/quick/checkpoints/SMOKE-ppo-smoke-s0/final/progress.json

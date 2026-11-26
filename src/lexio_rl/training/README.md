@@ -74,3 +74,12 @@ runs the complete repository tests and a real two-round MC Q smoke.
 The epsilon schedule decays over `decay_fraction` of the run's own
 `total_rounds`, which the Spec 3 runner passes in `TrainingContext`; there is
 no separate `planned_rounds` trainer option (D-79).
+
+## PPO (Spec 4-2)
+
+`training/ppo.py` adds `PPOTrainer` (registered as `ppo`) on the same
+`LexioActionScorer`: softmax over `score_actions` of the legal actions and the
+linear `value_head` on the shared state embedding. It does not subclass the
+MC Q or TD trainers. `PPOArgmaxEvaluator` (`ppo_argmax`) evaluates a PPO final
+checkpoint with argmax for the secondary D-33 result. Details, tests and commands:
+[docs/ppo-integration.md](../../../docs/ppo-integration.md); decisions D-82 to D-85.

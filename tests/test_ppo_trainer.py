@@ -194,3 +194,17 @@ def test_argmax_evaluator_loads_the_ppo_final_checkpoint(tmp_path):
         PPOArgmaxEvaluator(replace(context, options={"x": 1}))
     with pytest.raises(ValueError, match="depends_on"):
         PPOArgmaxEvaluator(replace(context, dependency_checkpoints={}))
+
+
+def test_real_spec3_quick_run_and_checkpoint(repo):
+    import runpy
+
+    root = Path(__file__).resolve().parents[1]
+    config = (root / "configs/ppo-smoke.toml").read_text(encoding="utf-8")
+    repo.write("configs/ppo-smoke.toml", config.replace("model_dim = 256", "model_dim = 32"))
+    repo.write_runs([("SMOKE-ppo-smoke-s0", "SMOKE", "ppo-smoke", 0, "", "")])
+    code, _, err = repo.cli("run", "SMOKE-ppo-smoke-s0", "--quick", "--fresh")
+    assert code == 0, err
+    quick = repo.root / "runs/quick"
+    verify = runpy.run_path(str(root / "scripts/verify_ppo_smoke.py"))["verify"]
+    verify(quick / "SMOKE-ppo-smoke-s0", quick / "checkpoints/SMOKE-ppo-smoke-s0/final")
