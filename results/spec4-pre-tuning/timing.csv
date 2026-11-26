@@ -1,0 +1,5 @@
+method,seed,device,threads,rounds,train_seconds,train_seconds_per_round,eval_seconds_total,complete
+mc_q,900010,cuda,4,30000,1527.3,0.05090924793076665,184.3,True
+sarsa,900011,cuda,4,30000,1900.4,0.06334820933113335,196.8,True
+q_learning,900012,cuda,4,30000,1921.1,0.06403798343683335,199.1,True
+ppo,900013,cuda,4,30000,2127.6,0.07091967787206671,162.4,True
