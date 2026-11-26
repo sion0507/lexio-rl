@@ -63,6 +63,7 @@ uv run --locked --extra cpu python scripts/verify_ppo_smoke.py
 
 ## 잠정 사항
 
-- smoke 설정(`configs/ppo-smoke.toml`)은 개발 확인용임. 학습량(Q-09)은 정해지지 않았고, `rounds_per_update`는 빠른 확인이 2라운드라 2로 둠(본 실험은 D-84의 64). 튜닝이나 성능 비교는 하지 않았음.
-- 04 문서 7절의 "배치 크기 공통"을 Q 계열 `batch_size`와 맞출지는 Q-18에서 함께 정함(D-84).
+- smoke 설정(`configs/ppo-smoke.toml`)은 개발 확인용임. 학습량(Q-09)은 정해지지 않았고(파일럿 측정은 [results/spec4-pre-tuning/](../results/spec4-pre-tuning/README.md)), `rounds_per_update`는 빠른 확인이 2라운드라 2로 둠(본 실험은 D-84의 64). 튜닝이나 성능 비교는 하지 않았음.
+- 04 문서 7절의 "배치 크기 공통"은 Q 계열 세 방법끼리의 공통으로 정함. PPO `minibatch_size` 256과 Q 계열 `batch_size` 32는 맞추지 않음(D-87).
+- 가치 손실 계수 c_v는 0.5 → 288로 바뀜(D-88). R/384 보상에서 c_v 0.5로는 explained variance가 0 근처에 머물렀음([results/spec4-pre-tuning/](../results/spec4-pre-tuning/README.md) 4절). smoke 설정(`configs/ppo-smoke.toml`)의 `value_coef` 0.5는 실행 체계 확인용이라 그대로 둠. 튜닝 설정 파일은 288을 씀.
 - β 튜닝 설정(D-21)과 실제 실행 줄은 Q-21에서 추가함. 이때 설정 파일은 `extends`로 공통 값을 묶는 것을 권장함.

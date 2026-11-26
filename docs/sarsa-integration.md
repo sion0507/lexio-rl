@@ -73,7 +73,8 @@ evidence without committing checkpoints or generated results.
 
 All smoke settings are provisional development settings. They mirror the MC Q
 smoke settings and add a target interval of two optimizer updates to exercise
-synchronization. Q-09/Q-18 remain open; no tuning or official performance
+synchronization. Q-09 remains open; the Q-18 fixed values are recorded in D-87 (batch 32,
+one update per round, target interval 100) and are not these smoke values. No tuning or official performance
 comparison is performed. Quick outputs stay outside official aggregates.
 
 ## End-to-end interrupted-run verification
