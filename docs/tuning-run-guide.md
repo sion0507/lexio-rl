@@ -3,7 +3,7 @@
 1단계 튜닝 선별 실행(4방법 × 5설정 × 시드 2 = 40회, D-86)을 각자 컴퓨터에서 돌리는 순서다. 확인 실행 8회도 같은 순서(4번부터)로 돌린다.
 
 - 명령은 모두 저장소 루트에서 PowerShell로 실행한다.
-- `<실행ID>`는 `experiments/runs.csv`의 `run_id`로 바꿔 쓴다. 예: `S1-MC-mcq-v1-screen-s0` (실제 이름은 튜닝 설정 파일이 정해진 뒤 확정, Q-21).
+- `<실행ID>`는 `experiments/runs.csv`의 `run_id`로 바꿔 쓴다. 예: `S1-MC-mcq-v1-screen-s0`. 선별 40줄의 이름과 설정은 D-91에 있다(`S1-PPO-ppo-ent005-screen-s1`, `S1-QL-ql-v3-screen-s0` 등). 확인 실행 8줄은 선별 결과가 모인 뒤 추가된다.
 - `내이름`은 `runs.csv`의 담당 칸에 적을 이름이다. 모든 곳에서 글자 하나까지 같게 쓴다.
 - 실행 체계 전체 규칙은 [README](../README.md)의 "실험 실행 체계"와 [05-experiments.md](spec/05-experiments.md) 8절을 따른다.
 
