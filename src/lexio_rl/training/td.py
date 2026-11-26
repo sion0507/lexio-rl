@@ -18,6 +18,7 @@ from lexio_rl.experiments.interfaces import TrainingContext
 from lexio_rl.td_transitions import RecordedTurn, TDTransition, build_sarsa_transitions
 from .mc_q import MonteCarloQTrainer
 from .network import encode_action, encode_observation
+from .rng_state import restore_torch_rng, torch_rng_snapshot
 
 EncodedState = tuple[Tensor, Tensor]
 EncodedTransition = TDTransition[EncodedState, Tensor]
@@ -105,14 +106,10 @@ class TDTrainer(MonteCarloQTrainer):
             "buffer": [(x.seat, x.observation, x.action, x.reward, x.done,
                         x.next_observation, x.next_action, x.next_legal_actions)
                        for x in self.buffer],
-            "rng": self.rng.getstate(), "torch_rng": torch.get_rng_state(),
+            "rng": self.rng.getstate(), **torch_rng_snapshot(self.device),
             "rounds_trained": self.rounds_trained, "updates_done": self.updates_done,
             "target_syncs": self.target_syncs,
         }
-        if self.device.type == "cuda":
-            snapshot["cuda_rng"] = torch.cuda.get_rng_state_all()
-        if self.device.type == "mps":
-            snapshot["mps_rng"] = torch.mps.get_rng_state()
         temporary = directory / (self.checkpoint_file + ".tmp")
         torch.save(snapshot, temporary)
         temporary.replace(directory / self.checkpoint_file)
@@ -133,11 +130,7 @@ class TDTrainer(MonteCarloQTrainer):
         self.optimizer.load_state_dict(snapshot["optimizer"])
         self.buffer = deque((TDTransition(*x) for x in snapshot["buffer"]), maxlen=self.capacity)
         self.rng.setstate(snapshot["rng"])
-        torch.set_rng_state(snapshot["torch_rng"])
-        if self.device.type == "cuda" and "cuda_rng" in snapshot:
-            torch.cuda.set_rng_state_all(snapshot["cuda_rng"])
-        if self.device.type == "mps" and "mps_rng" in snapshot:
-            torch.mps.set_rng_state(snapshot["mps_rng"])
+        restore_torch_rng(self.device, snapshot)
         self.rounds_trained = int(snapshot["rounds_trained"])
         self.updates_done = int(snapshot["updates_done"])
         self.target_syncs = int(snapshot["target_syncs"])

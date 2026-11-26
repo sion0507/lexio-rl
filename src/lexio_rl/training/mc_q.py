@@ -17,6 +17,7 @@ from torch import Tensor, nn
 from lexio_rl.environment import Action, LexioEnv, Observation
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
 from .network import LexioActionScorer, encode_action, encode_observation
+from .rng_state import restore_torch_rng, torch_rng_snapshot
 
 CHECKPOINT_FILE = "mc_q.pt"
 
@@ -206,16 +207,12 @@ class MonteCarloQTrainer:
                 for item in self.buffer
             ],
             "rng": self.rng.getstate(),
-            "torch_rng": torch.get_rng_state(),
+            **torch_rng_snapshot(self.device),
             "rounds_trained": self.rounds_trained,
             "updates_done": self.updates_done,
             "options": dict(self.context.options),
             "total_rounds": self.total_rounds,
         }
-        if self.device.type == "cuda":
-            snapshot["cuda_rng"] = torch.cuda.get_rng_state_all()
-        if self.device.type == "mps" and hasattr(torch, "mps"):
-            snapshot["mps_rng"] = torch.mps.get_rng_state()
         torch.save(snapshot, directory / CHECKPOINT_FILE)
 
     def load(self, directory: Path) -> None:
@@ -241,11 +238,7 @@ class MonteCarloQTrainer:
             maxlen=self.capacity,
         )
         self.rng.setstate(snapshot["rng"])
-        torch.set_rng_state(snapshot["torch_rng"])
-        if self.device.type == "cuda" and "cuda_rng" in snapshot:
-            torch.cuda.set_rng_state_all(snapshot["cuda_rng"])
-        if self.device.type == "mps" and "mps_rng" in snapshot:
-            torch.mps.set_rng_state(snapshot["mps_rng"])
+        restore_torch_rng(self.device, snapshot)
         self.rounds_trained = int(snapshot["rounds_trained"])
         self.updates_done = int(snapshot["updates_done"])
 

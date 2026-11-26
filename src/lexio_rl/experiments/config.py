@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from .paths import SAFE_NAME_PATTERN
+from .registry import check_trainer_options
 
 # 설정 파일에 쓸 수 있는 키. 여기 없는 키는 오류로 처리한다.
 TOP_KEYS = {"extends", "trainer", "num_players", "total_rounds", "eval_interval", "evaluation", "trainer_options", "quick"}
@@ -232,9 +233,15 @@ def validate_all_configs(config_names: Iterable[str], configs_dir: Path) -> None
     for name in sorted(set(config_names)):
         for quick in (False, True):
             try:
-                load_config(configs_dir, name, quick=quick)
+                config = load_config(configs_dir, name, quick=quick)
             except (ConfigError, FileNotFoundError) as exc:
                 problems.append(str(exc))
                 break
+        else:
+            # [trainer_options]는 빠른 확인 모드에서도 같으므로 한 번만 검사한다.
+            try:
+                check_trainer_options(config.trainer, config.trainer_options)
+            except (ValueError, TypeError) as exc:
+                problems.append(f"configs/{name}.toml [trainer_options]: {exc}")
     if problems:
         raise ConfigError("실행 목록이 가리키는 설정 파일에 문제가 있습니다:\n  - " + "\n  - ".join(problems))

@@ -301,3 +301,110 @@ def meta_options(result_dir: Path) -> dict:
     import json
 
     return json.loads((result_dir / "meta.json").read_text(encoding="utf-8"))["config"]["trainer_options"]
+
+
+# Apple Silicon (MPS) has no float64: log-probabilities and sampling must widen on the CPU.
+
+MPS_FLOAT64_ERROR = "Cannot convert a MPS Tensor to float64 dtype as the MPS framework doesn't support float64."
+
+
+class MpsLikeScores(torch.Tensor):
+    """Refuses float64 the way an MPS tensor does, until it is copied to the CPU."""
+
+    def cpu(self, *args, **kwargs):
+        return self.as_subclass(torch.Tensor).clone()
+
+    def double(self, *args, **kwargs):
+        raise TypeError(MPS_FLOAT64_ERROR)
+
+    def to(self, *args, **kwargs):
+        if torch.float64 in args or kwargs.get("dtype") is torch.float64:
+            raise TypeError(MPS_FLOAT64_ERROR)
+        return super().to(*args, **kwargs)
+
+
+def test_log_prob_and_sampling_never_ask_the_device_for_float64():
+    from lexio_rl.training.ppo import chosen_log_prob, sample_index
+
+    plain = torch.tensor([0.3, -1.2, 2.0, 0.0])
+    mps_like = plain.clone().as_subclass(MpsLikeScores)
+    with pytest.raises(TypeError, match="float64"):
+        mps_like.double()                      # the stand-in really refuses float64 on device
+    assert chosen_log_prob(mps_like, 2) == float(torch.log_softmax(plain.double(), -1)[2])
+    assert sample_index(mps_like, Random(5)) == sample_index(plain, Random(5))
+
+
+def test_self_play_round_works_when_scores_cannot_be_float64_on_device(tmp_path, monkeypatch):
+    trainer = PPOTrainer(ppo_context(tmp_path, total_rounds=1))
+    score_actions = trainer.model.score_actions
+    monkeypatch.setattr(trainer.model, "score_actions",
+                        lambda *args, **kwargs: score_actions(*args, **kwargs).as_subclass(MpsLikeScores))
+    decisions = trainer._play_round()
+    assert decisions and all(math.isfinite(d.old_log_prob) and d.old_log_prob <= 0 for d in decisions)
+
+
+# ppo_stats.csv is rewritten through a temporary file (resume must not lose kept rows).
+
+def write_stats(path: Path, updates: int) -> str:
+    from lexio_rl.training.ppo import STATS_COLUMNS
+
+    lines = [",".join(STATS_COLUMNS)]
+    lines += [f"{2 * u},{u},10,0.1,0.2,0.3,0.0,0.0,0.5" for u in range(1, updates + 1)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path.read_text(encoding="utf-8")
+
+
+def test_stats_rewrite_failure_keeps_the_previous_file(tmp_path, monkeypatch):
+    import csv
+
+    trainer = PPOTrainer(ppo_context(tmp_path))
+    trainer.stats_path = tmp_path / "ppo_stats.csv"
+    before = write_stats(trainer.stats_path, updates=3)
+
+    class CrashingWriter:
+        def writerows(self, rows):
+            raise OSError("disk full")
+
+    monkeypatch.setattr(csv, "writer", lambda *args, **kwargs: CrashingWriter())
+    with pytest.raises(OSError, match="disk full"):
+        trainer._truncate_stats(keep_through=1)
+    assert trainer.stats_path.read_text(encoding="utf-8") == before
+
+
+def test_stats_rewrite_keeps_rows_through_the_resumed_update(tmp_path):
+    trainer = PPOTrainer(ppo_context(tmp_path))
+    trainer.stats_path = tmp_path / "ppo_stats.csv"
+    before = write_stats(trainer.stats_path, updates=3)
+    trainer._truncate_stats(keep_through=1)
+    assert trainer.stats_path.read_text(encoding="utf-8").splitlines() == before.splitlines()[:2]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ppo_stats.csv"]
+
+
+# A PPO [trainer_options] mistake is reported by list/status, before any run starts (D-75).
+
+def ppo_config_text(options: dict) -> str:
+    lines = ['extends = "tiny-base"', 'trainer = "ppo"', "[trainer_options]"]
+    lines += [f"{key} = {value!r}" for key, value in options.items()]
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize(
+    "options,message",
+    [
+        ({**OPTIONS, "entropy_coeff": 0.01}, "entropy_coeff"),
+        ({key: value for key, value in OPTIONS.items() if key != "gae_lambda"}, "gae_lambda"),
+        ({**OPTIONS, "clip_epsilon": 1.5}, "Invalid PPO training options"),
+    ],
+)
+def test_list_rejects_bad_ppo_options_before_running(repo, options, message):
+    repo.write("configs/tiny.toml", ppo_config_text(options))
+    for command in (["list"], ["status"]):
+        code, _, err = repo.cli(*command)
+        assert code == 2
+        assert "configs/tiny.toml [trainer_options]" in err and message in err, err
+
+
+def test_list_accepts_complete_ppo_options(repo):
+    repo.write("configs/tiny.toml", ppo_config_text(OPTIONS))
+    code, out, err = repo.cli("list")
+    assert code == 0, err

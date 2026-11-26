@@ -26,6 +26,7 @@ from torch import Tensor, nn
 from lexio_rl.environment import Action, LexioEnv, Observation
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
 from .network import LexioActionScorer, encode_action, encode_observation
+from .rng_state import restore_torch_rng, torch_rng_snapshot
 
 CHECKPOINT_FILE = "ppo.pt"
 CHECKPOINT_VERSION = 1
@@ -42,6 +43,31 @@ OPTION_KEYS = frozenset({
 })
 
 EncodedState = tuple[Tensor, Tensor]
+
+
+def check_options(options: Mapping) -> None:
+    """Reject missing, unknown or out-of-range PPO ``[trainer_options]`` (D-75).
+
+    The trainer calls this on construction, and the Spec 3 run-list check calls
+    it for every PPO config so that ``list``/``status`` report a typo before any
+    run starts (registry ``TRAINER_OPTION_CHECKS``).
+    """
+    missing = sorted(OPTION_KEYS.difference(options))
+    if missing:
+        raise ValueError("PPO requires explicit [trainer_options] values: " + ", ".join(missing))
+    unknown = sorted(set(options).difference(OPTION_KEYS))
+    if unknown:
+        raise ValueError("Unknown PPO [trainer_options] keys: " + ", ".join(unknown))
+    integers = {key: int(options[key]) for key in
+                ("model_dim", "attention_heads", "rounds_per_update", "epochs", "minibatch_size")}
+    reals = {key: float(options[key]) for key in
+             ("learning_rate", "clip_epsilon", "gae_lambda", "value_coef", "entropy_coef",
+              "max_grad_norm")}
+    if (min(integers.values()) <= 0
+            or not 0 < reals["clip_epsilon"] < 1 or not 0 <= reals["gae_lambda"] <= 1
+            or reals["value_coef"] < 0 or reals["entropy_coef"] < 0
+            or reals["max_grad_norm"] <= 0 or reals["learning_rate"] <= 0):
+        raise ValueError("Invalid PPO training options")
 
 
 # ---------------------------------------------------------------------------
@@ -171,6 +197,16 @@ def ppo_loss(
     return loss, stats
 
 
+def _cpu_float64(scores: Tensor) -> Tensor:
+    """Copy to the CPU first, then widen: MPS (Apple Silicon) has no float64."""
+    return scores.detach().cpu().to(torch.float64)
+
+
+def chosen_log_prob(scores: Tensor, chosen: int) -> float:
+    """log softmax(scores)[chosen] in float64 on the CPU, whatever device scored it."""
+    return float(torch.log_softmax(_cpu_float64(scores), -1)[chosen])
+
+
 def sample_index(logits: Tensor | Sequence[float], rng: Random) -> int:
     """Sample from softmax(logits) with one ``rng.random()`` draw (no torch RNG).
 
@@ -178,7 +214,7 @@ def sample_index(logits: Tensor | Sequence[float], rng: Random) -> int:
     probability exceeds the draw is returned, so the result depends only on
     the logits and the supplied ``random.Random`` state.
     """
-    values = logits.detach().to("cpu", torch.float64).reshape(-1).tolist() \
+    values = _cpu_float64(logits).reshape(-1).tolist() \
         if isinstance(logits, Tensor) else [float(x) for x in logits]
     if not values:
         raise ValueError("No candidates to sample from")
@@ -306,12 +342,7 @@ class PPOTrainer:
     def __init__(self, context: TrainingContext) -> None:
         self.context = context
         options = dict(context.options)
-        missing = sorted(OPTION_KEYS.difference(options))
-        if missing:
-            raise ValueError("PPO requires explicit [trainer_options] values: " + ", ".join(missing))
-        unknown = sorted(set(options).difference(OPTION_KEYS))
-        if unknown:
-            raise ValueError("Unknown PPO [trainer_options] keys: " + ", ".join(unknown))
+        check_options(options)
         if context.total_rounds is None or context.total_rounds < 0:
             raise ValueError("PPO requires the run's total_rounds from the Spec 3 runner")
         self.rounds_per_update = int(options["rounds_per_update"])
@@ -323,11 +354,6 @@ class PPOTrainer:
         self.entropy_coef = float(options["entropy_coef"])
         self.max_grad_norm = float(options["max_grad_norm"])
         learning_rate = float(options["learning_rate"])
-        if (min(self.rounds_per_update, self.epochs, self.minibatch_size) <= 0
-                or not 0 < self.clip_epsilon < 1 or not 0 <= self.gae_lambda <= 1
-                or self.value_coef < 0 or self.entropy_coef < 0
-                or self.max_grad_norm <= 0 or learning_rate <= 0):
-            raise ValueError("Invalid PPO training options")
         self.total_rounds = int(context.total_rounds)
         self.device = torch.device(context.device)
         self.rng = Random(context.seed)
@@ -357,7 +383,7 @@ class PPOTrainer:
             with torch.inference_mode():
                 scores = self.model.score_actions(state, list(legal))
             chosen = sample_index(scores, self.rng)
-            old_log_prob = float(torch.log_softmax(scores.double(), -1)[chosen])
+            old_log_prob = chosen_log_prob(scores, chosen)
             decisions.append(Decision(observation.seat, state, legal, chosen, old_log_prob))
             outcome = env.step(legal_actions[chosen])
             if outcome.done:
@@ -460,8 +486,11 @@ class PPOTrainer:
         with self.stats_path.open(encoding="utf-8", newline="") as file:
             rows = list(csv.reader(file))
         kept = rows[:1] + [row for row in rows[1:] if row and int(row[1]) <= keep_through]
-        with self.stats_path.open("w", encoding="utf-8", newline="") as file:
+        # Write a temporary file and swap it in, so a crash here never loses the kept rows.
+        temporary = self.stats_path.with_name(self.stats_path.name + ".tmp")
+        with temporary.open("w", encoding="utf-8", newline="") as file:
             csv.writer(file, lineterminator="\n").writerows(kept)
+        temporary.replace(self.stats_path)
 
     # -- Spec 3 protocol -----------------------------------------------------
 
@@ -500,16 +529,12 @@ class PPOTrainer:
             "options": dict(self.context.options), "num_players": self.context.num_players,
             "total_rounds": self.total_rounds,
             "model": self.model.state_dict(), "optimizer": self.optimizer.state_dict(),
-            "rng": self.rng.getstate(), "torch_rng": torch.get_rng_state(),
+            "rng": self.rng.getstate(), **torch_rng_snapshot(self.device),
             "rounds_trained": self.rounds_trained, "updates_done": self.updates_done,
             "optimizer_steps": self.optimizer_steps, "pending_rounds": self.pending_rounds,
             # Rounds collected since the last update (bit-exact resume across chunks).
             "pending": [d.to_saved() for d in self.pending],
         }
-        if self.device.type == "cuda":
-            snapshot["cuda_rng"] = torch.cuda.get_rng_state_all()
-        if self.device.type == "mps" and hasattr(torch, "mps"):
-            snapshot["mps_rng"] = torch.mps.get_rng_state()
         temporary = directory / (CHECKPOINT_FILE + ".tmp")
         torch.save(snapshot, temporary)
         temporary.replace(directory / CHECKPOINT_FILE)
@@ -524,11 +549,7 @@ class PPOTrainer:
         self.model.load_state_dict(snapshot["model"])
         self.optimizer.load_state_dict(snapshot["optimizer"])
         self.rng.setstate(snapshot["rng"])
-        torch.set_rng_state(snapshot["torch_rng"])
-        if self.device.type == "cuda" and "cuda_rng" in snapshot:
-            torch.cuda.set_rng_state_all(snapshot["cuda_rng"])
-        if self.device.type == "mps" and "mps_rng" in snapshot:
-            torch.mps.set_rng_state(snapshot["mps_rng"])
+        restore_torch_rng(self.device, snapshot)
         self.rounds_trained = int(snapshot["rounds_trained"])
         self.updates_done = int(snapshot["updates_done"])
         self.optimizer_steps = int(snapshot["optimizer_steps"])

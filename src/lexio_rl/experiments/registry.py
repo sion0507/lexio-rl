@@ -29,6 +29,13 @@ TRAINERS: dict[str, str | TrainerFactory] = {
     "ppo_argmax": "lexio_rl.training.ppo:PPOArgmaxEvaluator",
 }
 
+# 학습기 이름 → [trainer_options] 검사 함수 "모듈:이름" (D-75).
+# 목록을 읽는 명령(list·status·run 등)이 설정 파일을 검사할 때 불러, 키 누락·오타·범위 오류를
+# 학습을 시작하기 전에 알려 준다. 검사 함수는 옵션 dict를 받아 문제가 있으면 ValueError를 낸다.
+TRAINER_OPTION_CHECKS: dict[str, str | Callable[[dict[str, Any]], None]] = {
+    "ppo": "lexio_rl.training.ppo:check_options",
+}
+
 OPPONENTS: dict[str, str | AgentFactory] = {
     "Random": "lexio_rl.agents:RandomAgent",
     "Greedy": "lexio_rl.agents:GreedyAgent",
@@ -58,6 +65,12 @@ def get_trainer_factory(name: str) -> TrainerFactory:
         known = ", ".join(sorted(TRAINERS))
         raise LookupError(f"학습기 {name!r}가 등록돼 있지 않습니다. 등록된 이름: {known} (registry.py)")
     return _load(TRAINERS[name], f"학습기 {name}", "스펙 4에서 구현할 부분입니다.")
+
+
+def check_trainer_options(trainer: str, options: dict[str, Any]) -> None:
+    """등록된 검사 함수가 있는 학습기면 [trainer_options]를 검사한다. 없으면 학습기가 만들어질 때 검사한다."""
+    if trainer in TRAINER_OPTION_CHECKS:
+        _load(TRAINER_OPTION_CHECKS[trainer], f"학습기 {trainer}의 옵션 검사", "registry.py를 확인하세요.")(options)
 
 
 def resolve_opponent(name: str) -> AgentFactory:

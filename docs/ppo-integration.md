@@ -24,7 +24,7 @@
 ## 체크포인트
 
 - 파일은 `ppo.pt`. 임시 파일에 쓴 뒤 바꿔 넣음(원자적 저장).
-- 가중치, optimizer, Python·torch(·cuda·mps) 난수, 진행 카운터, 업데이트 전에 모아 둔 덜 찬 롤아웃까지 저장함. 그래서 `train(4)`와 `train(3) → 저장·불러오기 → train(1) → train(1)`의 결과가 비트 단위로 같음.
+- 가중치, optimizer, Python·torch(·cuda·mps) 난수, 진행 카운터, 업데이트 전에 모아 둔 덜 찬 롤아웃까지 저장함. 그래서 `train(5)`와 `train(3) → 저장·불러오기 → train(1) → train(1)`의 결과가 비트 단위로 같음.
 - options, 인원 수, `total_rounds`, algorithm이 다르면 불러오지 않음.
 - on-policy라 리플레이 버퍼가 없으므로, 최종 체크포인트는 가중치와 optimizer 정도로 작음.
 
