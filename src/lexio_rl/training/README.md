@@ -83,4 +83,4 @@ linear `value_head` on the shared state embedding. It does not subclass the
 MC Q or TD trainers. The trainer's evaluation agent is argmax (`PPO-argmax`, main
 result, D-89); `PPOSampleEvaluator` (`ppo_sample`) evaluates a PPO final
 checkpoint by sampling for the secondary result. Details, tests and commands:
-[docs/ppo-integration.md](../../../docs/ppo-integration.md); decisions D-82 to D-85.
+[docs/ppo-integration.md](../../../docs/ppo-integration.md); decisions D-82 to D-85, D-88 (value_coef) and D-89 (evaluation).
