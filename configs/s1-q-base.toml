@@ -1,0 +1,11 @@
+# Q 계열 세 방법 공통 (D-80 신경망, D-86 ε 일정, D-87 고정값). 학습률·버퍼·ε은 설정마다 덮어씀.
+extends = "s1-base"
+
+[trainer_options]
+model_dim = 256
+attention_heads = 4
+batch_size = 32
+updates_per_round = 1
+epsilon_start = 1.0
+epsilon_end = 0.05
+decay_fraction = 0.30

@@ -1,0 +1,15 @@
+# PPO 고정값 (D-84, D-88). 엔트로피 계수 β만 설정마다 덮어씀 (D-21).
+extends = "s1-base"
+trainer = "ppo"
+
+[trainer_options]
+model_dim = 256
+attention_heads = 4
+learning_rate = 0.0003
+rounds_per_update = 64
+epochs = 4
+minibatch_size = 256
+clip_epsilon = 0.2
+gae_lambda = 0.95
+value_coef = 288.0    # D-88 (0.5 × 24²)
+max_grad_norm = 0.5

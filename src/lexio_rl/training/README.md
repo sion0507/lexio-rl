@@ -80,6 +80,7 @@ no separate `planned_rounds` trainer option (D-79).
 `training/ppo.py` adds `PPOTrainer` (registered as `ppo`) on the same
 `LexioActionScorer`: softmax over `score_actions` of the legal actions and the
 linear `value_head` on the shared state embedding. It does not subclass the
-MC Q or TD trainers. `PPOArgmaxEvaluator` (`ppo_argmax`) evaluates a PPO final
-checkpoint with argmax for the secondary D-33 result. Details, tests and commands:
+MC Q or TD trainers. The trainer's evaluation agent is argmax (`PPO-argmax`, main
+result, D-89); `PPOSampleEvaluator` (`ppo_sample`) evaluates a PPO final
+checkpoint by sampling for the secondary result. Details, tests and commands:
 [docs/ppo-integration.md](../../../docs/ppo-integration.md); decisions D-82 to D-85.

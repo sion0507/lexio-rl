@@ -1,0 +1,5 @@
+extends = "s1-q-base"
+trainer = "sarsa"
+
+[trainer_options]
+target_update_interval = 100   # D-87

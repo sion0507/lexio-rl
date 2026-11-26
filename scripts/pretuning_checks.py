@@ -33,7 +33,7 @@ from lexio_rl.experiments.registry import resolve_opponent
 from lexio_rl.training.mc_q import MonteCarloQTrainer
 from lexio_rl.training.network import encode_action, encode_observation
 from lexio_rl.training.ppo import (
-    PPOArgmaxAgent, PPOTrainer, check_options, legal_logits_and_values,
+    PPOAgent, PPOArgmaxAgent, PPOTrainer, check_options, legal_logits_and_values,
 )
 from lexio_rl.training.q_learning import QLearningTrainer
 from lexio_rl.training.sarsa import SarsaTrainer
@@ -303,7 +303,10 @@ def run_q09(args) -> None:
         trainer.train(target - trainer.rounds_trained)
         train_seconds += time.perf_counter() - started
         started = time.perf_counter()
-        (metrics,) = evaluate(trainer.agent_factory(), [smart], log_dir / f"eval-{target}",
+        # 기록된 결과는 학습기 평가 에이전트가 샘플링이던 67e5c7f 기준. D-89 뒤에도 같은 값을
+        # 다시 내도록 PPO는 샘플링 에이전트를 직접 쓴다 (Q 계열은 학습기 그대로 greedy).
+        factory = (lambda: PPOAgent(trainer.model)) if args.method == "ppo" else trainer.agent_factory()
+        (metrics,) = evaluate(factory, [smart], log_dir / f"eval-{target}",
                               num_players=3, num_deals=Q09_EVAL_DEALS,
                               schedule=DEVELOPMENT_SCHEDULE)
         eval_seconds = time.perf_counter() - started
@@ -367,7 +370,7 @@ def run_ppo_diag(args) -> None:
                **{f"{k}_mean": statistics.fmean(u[k] for u in window)
                   for k in ("entropy", "explained_variance", "approx_kl", "value_loss",
                             "clip_fraction")}}
-        for label, factory in (("sample", trainer.agent_factory()),
+        for label, factory in (("sample", lambda: PPOAgent(trainer.model)),
                                ("argmax", lambda: PPOArgmaxAgent(trainer.model))):
             (m,) = evaluate(factory, [smart], log_dir / f"eval-{label}-{trainer.rounds_trained}",
                             num_players=3, num_deals=Q09_EVAL_DEALS,

@@ -89,7 +89,7 @@ def test_run_id_interruption_resumes_exactly(repo, monkeypatch):
     assert curve == csv_rows(quick / full_id / "curve.csv")
     assert {int(row["rounds"]) for row in curve} == {0, 2, 4} and len(curve) == 9
     summaries = csv_rows(quick / resume_id / "eval.csv")
-    assert all(row["agent"] == "PPO" and int(row["rounds"]) == 3 for row in summaries)
+    assert all(row["agent"] == "PPO-argmax" and int(row["rounds"]) == 3 for row in summaries)
     for left, right in zip(csv_rows(quick / full_id / "eval.csv"), summaries, strict=True):
         assert {k: v for k, v in left.items() if "time" not in k} == {
             k: v for k, v in right.items() if "time" not in k}

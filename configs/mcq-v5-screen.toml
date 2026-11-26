@@ -1,0 +1,8 @@
+# V5 선별 실행 (ε 0.01 고정, lr 0.0001, 버퍼 S, D-86)
+extends = "s1-mcq-base"
+
+[trainer_options]
+learning_rate = 0.0001
+buffer_capacity = 2048
+epsilon_start = 0.01   # V5: ε 0.01 고정 (DouZero, D-79)
+epsilon_end = 0.01

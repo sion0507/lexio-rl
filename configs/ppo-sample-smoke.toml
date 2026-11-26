@@ -1,6 +1,6 @@
-# Secondary D-33 result for the PPO smoke run: argmax evaluation of its final
-# checkpoint only (D-85). The run-list row names the PPO run in depends_on.
-trainer = "ppo_argmax"
+# Secondary result for the PPO smoke run: sampling evaluation of its final
+# checkpoint only (D-85, D-89). The run-list row names the PPO run in depends_on.
+trainer = "ppo_sample"
 num_players = 3
 total_rounds = 0          # evaluation only
 eval_interval = 1         # unused without training, but required (no code defaults)

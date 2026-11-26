@@ -15,7 +15,7 @@ from lexio_rl.experiments.interfaces import TrainingContext
 from lexio_rl.experiments.recorder import NullRecorder
 from lexio_rl.training.network import encode_action, encode_observation
 from lexio_rl.training.ppo import (
-    CHECKPOINT_FILE, PPOAgent, PPOArgmaxAgent, PPOArgmaxEvaluator, PPOTrainer,
+    CHECKPOINT_FILE, PPOAgent, PPOArgmaxAgent, PPOSampleEvaluator, PPOTrainer,
 )
 from test_sarsa import equal_nested
 
@@ -143,7 +143,7 @@ def test_nonfinite_scores_are_rejected(tmp_path, monkeypatch):
         trainer._play_round()
 
 
-# Evaluation agents: sampling is the main result, argmax the secondary one (D-33).
+# Evaluation agents: argmax is the main result, sampling the secondary one (D-89).
 
 def test_agents_choose_legal_actions_and_only_sampling_uses_the_rng(tmp_path):
     trainer = PPOTrainer(ppo_context(tmp_path))
@@ -166,36 +166,38 @@ def test_agents_choose_legal_actions_and_only_sampling_uses_the_rng(tmp_path):
 def test_actual_frozen_evaluation_all_opponents(tmp_path):
     trainer = PPOTrainer(ppo_context(tmp_path))
     trainer.train(2)
-    metrics = evaluate(trainer.agent_factory(), [RandomAgent, GreedyAgent, SmartAgent],
+    assert isinstance(trainer.agent_factory()(), PPOArgmaxAgent)       # main result (D-89)
+    sampler = lambda: PPOAgent(trainer.model)
+    metrics = evaluate(sampler, [RandomAgent, GreedyAgent, SmartAgent],
                        tmp_path / "eval", num_players=3, num_deals=1)
     assert {m.opponent for m in metrics} == {"Random", "Greedy", "Smart"}
     assert all(m.agent == "PPO" and m.rounds == 3 for m in metrics)
-    again = evaluate(trainer.agent_factory(), [SmartAgent], tmp_path / "eval2",
+    again = evaluate(sampler, [SmartAgent], tmp_path / "eval2",
                      num_players=3, num_deals=1)
     assert again[0].mean_score == metrics[2].mean_score     # harness RNG makes sampling reproducible
 
 
-def test_argmax_evaluator_loads_the_ppo_final_checkpoint(tmp_path):
+def test_sample_evaluator_loads_the_ppo_final_checkpoint(tmp_path):
     trainer = PPOTrainer(ppo_context(tmp_path))
     trainer.train(2)
     trainer.save(tmp_path / "final")
     context = replace(ppo_context(tmp_path, total_rounds=0), options={},
                       dependency_checkpoints={"SMOKE-ppo-smoke-s0": tmp_path / "final"})
-    evaluator = PPOArgmaxEvaluator(context)
+    evaluator = PPOSampleEvaluator(context)
     for name, tensor in trainer.model.state_dict().items():
         assert torch.equal(tensor, evaluator.model.state_dict()[name])
-    assert isinstance(evaluator.agent_factory()(), PPOArgmaxAgent)
+    assert isinstance(evaluator.agent_factory()(), PPOAgent)
     assert evaluator.train(0) == {}
     with pytest.raises(ValueError):
         evaluator.train(1)
     evaluator.save(tmp_path / "own")
     evaluator.load(tmp_path / "own")
     with pytest.raises(ValueError, match="trainer_options"):
-        PPOArgmaxEvaluator(replace(context, options={"x": 1}))
+        PPOSampleEvaluator(replace(context, options={"x": 1}))
     with pytest.raises(ValueError, match="depends_on"):
-        PPOArgmaxEvaluator(replace(context, dependency_checkpoints={}))
+        PPOSampleEvaluator(replace(context, dependency_checkpoints={}))
     with pytest.raises(ValueError, match="players"):
-        PPOArgmaxEvaluator(replace(context, num_players=4))
+        PPOSampleEvaluator(replace(context, num_players=4))
 
 
 def test_real_spec3_quick_run_and_checkpoint(repo):
@@ -212,44 +214,44 @@ def test_real_spec3_quick_run_and_checkpoint(repo):
     verify(quick / "SMOKE-ppo-smoke-s0", quick / "checkpoints/SMOKE-ppo-smoke-s0/final")
 
 
-def test_argmax_run_row_evaluates_the_ppo_checkpoint_without_training(repo):
-    """D-33 secondary result through the unchanged Spec 3 runner (D-85)."""
+def test_sample_run_row_evaluates_the_ppo_checkpoint_without_training(repo):
+    """Secondary sampling result through the unchanged Spec 3 runner (D-85, D-89)."""
     import csv
     import json
 
     root = Path(__file__).resolve().parents[1]
     config = (root / "configs/ppo-smoke.toml").read_text(encoding="utf-8")
     repo.write("configs/ppo-smoke.toml", config.replace("model_dim = 256", "model_dim = 32"))
-    repo.write("configs/ppo-argmax-smoke.toml",
-               (root / "configs/ppo-argmax-smoke.toml").read_text(encoding="utf-8"))
+    repo.write("configs/ppo-sample-smoke.toml",
+               (root / "configs/ppo-sample-smoke.toml").read_text(encoding="utf-8"))
     repo.write_runs([
         ("SMOKE-ppo-smoke-s0", "SMOKE", "ppo-smoke", 0, "", ""),
-        ("SMOKE-ppo-argmax-smoke-s0", "SMOKE", "ppo-argmax-smoke", 0, "", "SMOKE-ppo-smoke-s0"),
+        ("SMOKE-ppo-sample-smoke-s0", "SMOKE", "ppo-sample-smoke", 0, "", "SMOKE-ppo-smoke-s0"),
     ])
-    code, output, err = repo.cli("run", "SMOKE-ppo-argmax-smoke-s0", "--quick", "--fresh")
+    code, output, err = repo.cli("run", "SMOKE-ppo-sample-smoke-s0", "--quick", "--fresh")
     assert code != 0 and "SMOKE-ppo-smoke-s0" in output + err     # PPO run must finish first
     assert repo.cli("run", "SMOKE-ppo-smoke-s0", "--quick", "--fresh")[0] == 0
-    code, _, err = repo.cli("run", "SMOKE-ppo-argmax-smoke-s0", "--quick", "--fresh")
+    code, _, err = repo.cli("run", "SMOKE-ppo-sample-smoke-s0", "--quick", "--fresh")
     assert code == 0, err
 
     quick = repo.root / "runs/quick"
-    result = quick / "SMOKE-ppo-argmax-smoke-s0"
+    result = quick / "SMOKE-ppo-sample-smoke-s0"
     meta = json.loads((result / "meta.json").read_text(encoding="utf-8"))
     assert meta["status"] == "finished" and meta["rounds_done"] == 0
     assert meta["depends_on"] == ["SMOKE-ppo-smoke-s0"]
     with (result / "eval.csv").open(encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(file))
-    assert {row["agent"] for row in rows} == {"PPO-argmax"} and len(rows) == 3
+    assert {row["agent"] for row in rows} == {"PPO"} and len(rows) == 3
     assert not (result / "ppo_stats.csv").exists()
 
-    # Same weights, argmax policy: identical to evaluating PPOArgmaxAgent directly.
+    # Same weights, sampling policy: identical to evaluating PPOAgent directly.
     trainer = PPOTrainer(TrainingContext(
         run_id="check", seed=0, num_players=3, device="cpu",
         options=meta_options(quick / "SMOKE-ppo-smoke-s0"), recorder=NullRecorder(),
         log_dir=repo.root / "unused", total_rounds=2,
     ))
     trainer.load(quick / "checkpoints/SMOKE-ppo-smoke-s0/final")
-    direct = evaluate(lambda: PPOArgmaxAgent(trainer.model), [RandomAgent, GreedyAgent, SmartAgent],
+    direct = evaluate(lambda: PPOAgent(trainer.model), [RandomAgent, GreedyAgent, SmartAgent],
                       repo.root / "direct", num_players=3, num_deals=1)
     assert [float(row["mean_score"]) for row in rows] == [m.mean_score for m in direct]
 
