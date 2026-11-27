@@ -18,6 +18,7 @@ from torch import Tensor, nn
 from lexio_rl.belief import baseline_owner_probabilities, tile_log_likelihood, true_owners
 from lexio_rl.environment import Action, LexioEnv, Observation, PublicHistory
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
+from lexio_rl.stage2_names import B1_BASELINE_SOURCE, B2_CLASSIFIER_SOURCE
 from .b2 import B2Module
 from .belief_input import (
     B1, B2, NO_BELIEF, NONE, B2Encoder, EncodedState, StateEncoder, belief_level, comparable_options,
@@ -364,9 +365,9 @@ class MonteCarloQTrainer:
             reference = GreedyReference(self.model, self.belief)   # S2-Oracle seed 1 itself
         if self.belief.level not in (B1, B2):
             return Stage2EvaluationHook(reference)
-        sources = {"b1_baseline": lambda observation, history: baseline_owner_probabilities(observation)}
+        sources = {B1_BASELINE_SOURCE: lambda observation, history: baseline_owner_probabilities(observation)}
         if self.b2 is not None:
-            sources["b2_classifier"] = self.b2.numpy_probabilities
+            sources[B2_CLASSIFIER_SOURCE] = self.b2.numpy_probabilities
         return Stage2EvaluationHook(
             reference, sources, self.agent_factory(), self.context.num_players, self.belief_selfplay_deals,
         )

@@ -1,7 +1,8 @@
 """2단계 합치기 표 (스펙 5-6 #46, 05-experiments.md 분석 2, D-46, D-105).
 
-`aggregate`가 읽은 정식 결과 중 2단계 실행(belief 수준 B0·B1·B2·Oracle)만 골라 아래 표를 만든다.
-2단계 실행이 하나도 없으면 아무 파일도 쓰지 않는다 (1단계 합치기 결과는 그대로).
+`aggregate`가 읽은 정식 결과 중 2단계 실행(실험 이름이 `S2-`로 시작하고 belief 수준이 B0·B1·B2·Oracle)만
+골라 아래 표를 만든다. 2단계 실행이 하나도 없으면 아무 파일도 쓰지 않는다 (1단계 합치기 결과는 그대로).
+SMOKE처럼 다른 실험 이름의 2단계 설정 결과는 2단계 표에 넣지도, 파일 검사로 건너뛰지도 않는다.
 
 | 파일 | 내용 |
 | --- | --- |
@@ -9,7 +10,7 @@
 | stage2_recovery.csv | 숨은 정보 가치 Δ = 주 지표(Oracle) − 주 지표(B0)와 Welch 95% 구간, 회수율 R_k와 분자의 구간 |
 | stage2_deal_distribution.csv | 평가 분배마다 (좌석 회전·시드 평균) Oracle − B0 점수 차이의 분위수와 높음·같음·낮음 비율 |
 | stage2_belief_accuracy.csv | 출처(B0 probe·B1 기준선·B2 분류 모델) × 자기대국·Smart 정확도와 그 차이 |
-| stage2_phase.csv | belief 수준 × 상대 × 국면 칸(차원별 합계와 전체 포함)의 결정 수 가중 비율, Smart 칸별 belief 정확도 |
+| stage2_phase.csv | belief 수준 × 상대 × 국면 칸(차원별 합계와 전체 포함)의 결정 수 가중 비율, Smart 칸별 belief 정확도(로그우도·장수 오차) |
 | stage2_h4.csv | H4: Oracle 일치율의 "상대 최소 남은 장수 3장 이하" 국면 대 나머지 |
 
 수준은 meta.json의 설정으로 정한다: `trainer = "b0_probe"`면 B0, 그 밖에는 `belief_level`(b1·b2·oracle).
@@ -27,31 +28,31 @@ from statistics import mean, stdev
 
 from ..belief_metrics import BELIEF_COLUMNS as BELIEF_FILE_COLUMNS
 from ..phase import PHASE_COLUMNS as PHASE_FILE_COLUMNS
+from ..stage2_names import (
+    BELIEF_FILE, LEVEL_B0, LEVEL_LABELS, LEVELS, ORACLE, OWN_SOURCE, PHASE_FILE, PROBE_FILE, RESULT_FILES,
+)
+from ..stage2_names import level_of as _config_level
 from .aggregate import AggregateError, RunResult, _fmt, _write_csv, confidence_interval, t_critical
 
-LEVELS = ("B0", "B1", "B2", "Oracle")
-LEVEL_OF_OPTION = {"b1": "B1", "b2": "B2", "oracle": "Oracle"}
-# 수준마다 최종 평가가 더 쓰는 파일 (D-100~D-104). 없으면 합치기에서 건너뛴다.
-REQUIRED_FILES = {"B0": ("phase.csv", "probe.csv"), "B1": ("phase.csv", "belief.csv"),
-                  "B2": ("phase.csv", "belief.csv"), "Oracle": ("phase.csv",)}
-# 국면 표의 칸별 belief 정확도에 쓰는 그 수준 자신의 출처
-OWN_SOURCE = {"B0": "b0_probe", "B1": "b1_baseline", "B2": "b2_classifier"}
+STAGE2_EXPERIMENT_PREFIX = "S2-"   # 05-experiments.md의 2단계 실험 이름 (S2-B0, S2-Oracle ...)
+ORACLE_LEVEL = LEVEL_LABELS[ORACLE]
 MAIN_OPPONENT = "Smart"
 SIDE_OPPONENTS = ("Random", "Greedy")
 CELL_FIELDS = ("min_opponent_tiles", "situation", "has_one_or_two")
 LOW_TILES = ("1", "2-3")          # H4: 상대 최소 남은 장수 3장 이하
 SMALL_DELTA_NOTE = "숨은 정보 가치가 작음 (Δ 구간이 0을 포함)"
+NO_DELTA_INTERVAL_NOTE = "Δ 구간 없음 (시드 1개)"
 
 
 def level_of(meta: dict) -> str | None:
-    """2단계 belief 수준. 1단계 실행이면 None."""
+    """2단계 표에 넣을 belief 수준. 실험 이름이 `S2-`로 시작하지 않거나 1단계 설정이면 None."""
+    if not str(meta.get("experiment", "")).startswith(STAGE2_EXPERIMENT_PREFIX):
+        return None
     config = meta.get("config", {})
-    if config.get("trainer") == "b0_probe":
-        return "B0"
-    return LEVEL_OF_OPTION.get(config.get("trainer_options", {}).get("belief_level", "none"))
+    return _config_level(config.get("trainer"), config.get("trainer_options"))
 
 
-FILE_COLUMNS = {"phase.csv": PHASE_FILE_COLUMNS, "belief.csv": BELIEF_FILE_COLUMNS, "probe.csv": BELIEF_FILE_COLUMNS}
+FILE_COLUMNS = {PHASE_FILE: PHASE_FILE_COLUMNS, BELIEF_FILE: BELIEF_FILE_COLUMNS, PROBE_FILE: BELIEF_FILE_COLUMNS}
 
 
 def missing_stage2_files(result: RunResult) -> list[str]:
@@ -60,7 +61,7 @@ def missing_stage2_files(result: RunResult) -> list[str]:
     if level is None:
         return []
     problems = []
-    for name in REQUIRED_FILES[level]:
+    for name in RESULT_FILES[level]:
         path = result.directory / name
         if not path.is_file():
             problems.append(name)
@@ -145,6 +146,7 @@ BELIEF_COLUMNS = (
 PHASE_COLUMNS = (
     "level", "opponent", *CELL_FIELDS, "n_seeds", "decisions", "pass_rate", "one_two_rate",
     "one_two_legal_decisions", "one_two_when_legal_rate", "oracle_agreement", "smart_tile_log_likelihood",
+    "smart_count_error",
 )
 H4_COLUMNS = ("level", "opponent", "low_decisions", "low_oracle_agreement", "rest_decisions",
               "rest_oracle_agreement", "low_minus_rest")
@@ -195,10 +197,10 @@ def ablation_rows(groups: dict[str, list[RunResult]]) -> list[dict[str, str]]:
 
 
 def recovery_rows(groups: dict[str, list[RunResult]]) -> list[dict[str, str]]:
-    if "B0" not in groups or "Oracle" not in groups:
+    if LEVEL_B0 not in groups or ORACLE_LEVEL not in groups:
         return []
-    b0 = _main_scores(groups["B0"])
-    delta = welch_difference(_main_scores(groups["Oracle"]), b0)
+    b0 = _main_scores(groups[LEVEL_B0])
+    delta = welch_difference(_main_scores(groups[ORACLE_LEVEL]), b0)
 
     def row(quantity: str, estimate: float | None, difference: Difference, note: str = "") -> dict[str, str]:
         return {
@@ -210,12 +212,12 @@ def recovery_rows(groups: dict[str, list[RunResult]]) -> list[dict[str, str]]:
 
     rows = [row("delta", delta.estimate, delta)]
     small = delta.contains_zero()
-    for level in ("B1", "B2"):
+    for level in LEVELS[1:3]:   # B1, B2
         if level not in groups:
             continue
         numerator = welch_difference(_main_scores(groups[level]), b0)
         if small is None:
-            rows.append(row(f"R_{level}", None, numerator, "Δ 구간 없음 (시드 1개)"))
+            rows.append(row(f"R_{level}", None, numerator, NO_DELTA_INTERVAL_NOTE))
         elif small:
             rows.append(row(f"R_{level}", None, numerator, SMALL_DELTA_NOTE))
         else:
@@ -238,9 +240,9 @@ def _deal_means(runs: Sequence[RunResult]) -> dict[int, Fraction]:
 
 
 def deal_distribution_rows(groups: dict[str, list[RunResult]]) -> list[dict[str, str]]:
-    if "B0" not in groups or "Oracle" not in groups:
+    if LEVEL_B0 not in groups or ORACLE_LEVEL not in groups:
         return []
-    oracle, b0 = _deal_means(groups["Oracle"]), _deal_means(groups["B0"])
+    oracle, b0 = _deal_means(groups[ORACLE_LEVEL]), _deal_means(groups[LEVEL_B0])
     deals = sorted(set(oracle) & set(b0))
     if not deals:
         return []
@@ -259,13 +261,13 @@ def deal_distribution_rows(groups: dict[str, list[RunResult]]) -> list[dict[str,
 
 
 def _accuracy_file(run: RunResult) -> Path:
-    return run.directory / ("probe.csv" if level_of(run.meta) == "B0" else "belief.csv")
+    return run.directory / (PROBE_FILE if level_of(run.meta) == LEVEL_B0 else BELIEF_FILE)
 
 
 def belief_accuracy_rows(groups: dict[str, list[RunResult]]) -> list[dict[str, str]]:
     rows = []
     for level, runs in groups.items():
-        if level == "Oracle":
+        if level not in OWN_SOURCE:   # Oracle은 belief 출처가 없음
             continue
         # (출처, 맥락) → 시드별 "all" 행 값
         values: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
@@ -306,6 +308,7 @@ class _PhaseTotals:
     agree_decisions: float = 0.0
     belief_decisions: float = 0.0
     belief_log_likelihood: float = 0.0
+    belief_count_error: float = 0.0
 
     def add_phase(self, row: dict[str, str]) -> None:
         decisions = int(row["decisions"])
@@ -326,6 +329,7 @@ class _PhaseTotals:
         if decisions:
             self.belief_decisions += decisions
             self.belief_log_likelihood += float(row["tile_log_likelihood"]) * decisions
+            self.belief_count_error += float(row["count_error"]) * decisions
 
     def rates(self) -> dict[str, str]:
         def ratio(count: float, total: float) -> str:
@@ -338,6 +342,7 @@ class _PhaseTotals:
             "one_two_when_legal_rate": ratio(self.one_two, self.legal),
             "oracle_agreement": ratio(self.agree, self.agree_decisions),
             "smart_tile_log_likelihood": ratio(self.belief_log_likelihood, self.belief_decisions),
+            "smart_count_error": ratio(self.belief_count_error, self.belief_decisions),
         }
 
 
@@ -354,7 +359,7 @@ def _phase_totals(groups: dict[str, list[RunResult]]) -> dict[tuple[str, str, tu
     totals: dict[tuple[str, str, tuple[str, str, str]], _PhaseTotals] = defaultdict(_PhaseTotals)
     for level, runs in groups.items():
         for run in runs:
-            for row in _read_csv(run.directory / "phase.csv"):
+            for row in _read_csv(run.directory / PHASE_FILE):
                 cell = tuple(row[field] for field in CELL_FIELDS)
                 for key in _cell_keys(cell):
                     totals[(level, row["opponent"], key)].add_phase(row)

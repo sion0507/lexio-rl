@@ -43,15 +43,16 @@ ALL = ("all", "all", "all")
 
 
 def write_run(results: Path, level, seed, smart, deal_scores=None, *, phase=None, belief=None,
-              config_name=None, skip=()):
-    experiment, config, settings = CONFIG[level]
+              config_name=None, skip=(), experiment=None, quick=False):
+    default_experiment, config, settings = CONFIG[level]
+    experiment = experiment or default_experiment
     config_name = config_name or config
     run_id = f"{experiment}-{config_name}-s{seed}"
     folder = results / run_id
     folder.mkdir(parents=True)
     meta = {"run_id": run_id, "experiment": experiment, "config_name": config_name, "seed": seed,
             "status": "finished", "finished_at": "2026-12-01T00:00:00+00:00", "evaluator": "harness",
-            "config": {**settings, "quick": False}}
+            "config": {**settings, "quick": quick}}
     (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     write_curve(folder, [CurvePoint(0, "Smart", 3, 0.0, 0.0, 0.0, None)])
     write_csv(folder / "eval.csv",
@@ -157,7 +158,7 @@ def test_phase_table_weights_by_decisions_and_joins_belief(full):
     assert cell["decisions"] == "30" and cell["one_two_legal_decisions"] == "15"
     assert [float(cell[k]) for k in ("pass_rate", "one_two_rate", "one_two_when_legal_rate", "oracle_agreement")] == \
         pytest.approx([0.5, 0.2, 0.4, 0.3])
-    assert float(cell["smart_tile_log_likelihood"]) == -2.0
+    assert float(cell["smart_tile_log_likelihood"]) == -2.0 and float(cell["smart_count_error"]) == 0.9
     total = by(rows, level="B0", opponent="Smart", min_opponent_tiles="all", situation="all", has_one_or_two="all")
     # 3 seeds x (10 + 30) decisions; passes only over the 30 non-lead decisions.
     assert total["decisions"] == "120"
@@ -165,9 +166,10 @@ def test_phase_table_weights_by_decisions_and_joins_belief(full):
     assert float(total["one_two_when_legal_rate"]) == pytest.approx(0.4)
     assert float(total["oracle_agreement"]) == pytest.approx(0.75)
     assert float(total["smart_tile_log_likelihood"]) == pytest.approx(-1.25)
+    assert float(total["smart_count_error"]) == pytest.approx((10 * 0.9 + 30 * 0.6) / 40)
     lead = by(rows, level="B0", opponent="Smart", min_opponent_tiles="all", situation="lead", has_one_or_two="all")
     assert lead["pass_rate"] == "" and lead["decisions"] == "90"
-    assert not [r for r in rows if r["level"] == "Oracle" and r["smart_tile_log_likelihood"]]
+    assert not [r for r in rows if r["level"] == "Oracle" and (r["smart_tile_log_likelihood"] or r["smart_count_error"])]
 
 
 def test_h4_low_tiles_versus_rest(full):
@@ -244,3 +246,56 @@ def test_phase_file_without_current_columns_is_skipped(tmp_path):
     _, skipped = aggregate(results, tmp_path / "out")
     assert skipped == ["S2-Oracle-s2-oracle-s1: 2단계 결과 파일 없음 "
                        "(phase.csv의 열 one_two_legal_decisions, one_two_when_legal_rate)"]
+
+
+def test_recovery_has_no_interval_note_with_one_seed(tmp_path):
+    results = tmp_path / "results"
+    write_run(results, "B0", 1, 0)
+    write_run(results, "Oracle", 1, 5)
+    write_run(results, "B1", 1, 2)
+    aggregate(results, tmp_path / "out")
+    rows = read(tmp_path / "out" / "stage2_recovery.csv")
+    delta = by(rows, quantity="delta")
+    assert float(delta["estimate"]) == 5 and delta["difference_ci95_low"] == "" and delta["welch_df"] == ""
+    r1 = by(rows, quantity="R_B1")
+    assert r1["estimate"] == "" and r1["note"] == "Δ 구간 없음 (시드 1개)" and float(r1["difference"]) == 2
+
+
+def test_quick_results_are_not_part_of_stage2_tables(tmp_path):
+    results = tmp_path / "results"
+    write_run(results, "Oracle", 1, 5)
+    write_run(results, "B0", 1, 0, quick=True)
+    _, skipped = aggregate(results, tmp_path / "out")
+    assert skipped == ["S2-B0-s2-b0-s1: 정식 실행 결과가 아님 (evaluator=harness, quick=True)"]
+    assert [r["level"] for r in read(tmp_path / "out" / "stage2_ablation.csv")] == ["Oracle"]
+
+
+def test_stage2_settings_outside_s2_experiments_are_ignored(tmp_path):
+    # A SMOKE run with a stage-2 config (even without its stage-2 files) neither blocks nor joins stage 2.
+    results = tmp_path / "results"
+    write_run(results, "Oracle", 1, 5)
+    write_run(results, "B0", 0, 0, experiment="SMOKE", skip=("probe.csv",))
+    write_run(results, "Oracle", 0, 9, experiment="SMOKE", config_name="s2-oracle-smoke")
+    _, skipped = aggregate(results, tmp_path / "out")
+    assert skipped == []
+    (row,) = read(tmp_path / "out" / "stage2_ablation.csv")
+    assert (row["level"], row["n_seeds"], float(row["main_score"])) == ("Oracle", "1", 5)
+    assert {r["experiment"] for r in read(tmp_path / "out" / "summary.csv")} == {"S2-Oracle", "SMOKE"}
+
+
+def test_b2_reports_its_baseline_too_but_joins_only_its_classifier_by_phase(tmp_path):
+    results = tmp_path / "results"
+    belief = [belief_row(context, source, ALL, 9, ll, error)
+              for source, ll, error in (("b1_baseline", "-2.0", "0.8"), ("b2_classifier", "-1.0", "0.4"))
+              for context in ("selfplay", "smart")]
+    belief += [belief_row("smart", "b1_baseline", CELL_B, 5, "-3.0", "0.9"),
+               belief_row("smart", "b2_classifier", CELL_B, 5, "-0.5", "0.2")]
+    write_run(results, "B2", 1, 2, belief=belief)
+    aggregate(results, tmp_path / "out")
+    accuracy = read(tmp_path / "out" / "stage2_belief_accuracy.csv")
+    assert {(r["level"], r["source"]) for r in accuracy} == {("B2", "b1_baseline"), ("B2", "b2_classifier")}
+    assert float(by(accuracy, source="b1_baseline")["smart_tile_log_likelihood"]) == -2.0
+    assert float(by(accuracy, source="b2_classifier")["smart_count_error"]) == 0.4
+    phase = by(read(tmp_path / "out" / "stage2_phase.csv"), level="B2", opponent="Smart",
+               min_opponent_tiles="7+", situation="lead", has_one_or_two="no")
+    assert (float(phase["smart_tile_log_likelihood"]), float(phase["smart_count_error"])) == (-0.5, 0.2)

@@ -19,18 +19,11 @@ from torch import Tensor
 
 from lexio_rl.belief import B1_DIM, ORACLE_DIM, b1_features, oracle_features
 from lexio_rl.environment import LexioEnv, Observation, PublicHistory
+from lexio_rl.stage2_names import B1, B2, BELIEF_LEVELS, BELIEF_OPTION, LEVEL_LABELS, NONE, ORACLE
 from .b2 import B2_DIM, B2_EXTRA_DIM, B2Module, ClassifierInput, b2_extra_features
 from .network import encode_observation
 
 EncodedState = tuple[Tensor, Tensor]
-
-BELIEF_OPTION = "belief_level"
-NONE = "none"
-B1 = "b1"
-B2 = "b2"
-ORACLE = "oracle"
-BELIEF_LEVELS = (NONE, B1, B2, ORACLE)
-LEVEL_LABELS = {B1: "B1", B2: "B2", ORACLE: "Oracle"}
 
 
 def belief_level(options: Mapping[str, Any]) -> str:

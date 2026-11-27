@@ -22,24 +22,20 @@ from lexio_rl.belief_metrics import BeliefAccuracy, BeliefSource
 from lexio_rl.evaluation import DecisionRecord, evaluate
 from lexio_rl.experiments.interfaces import TrainingContext
 from lexio_rl.phase import PhaseObserver
+from lexio_rl.stage2_names import (
+    BELIEF_FILE, LEVEL_LABELS, ORACLE_REFERENCE_OPTION, PHASE_FILE, RESULT_FILES, SELFPLAY_DEALS_OPTION,
+)
 from .belief_input import B1, B2, NONE, ORACLE, StateEncoder, belief_level
 from .network import LexioActionScorer, encode_action
 
-ORACLE_REFERENCE_OPTION = "oracle_reference"
 # Checkpoint files of the trainers that can produce an Oracle reference.
 REFERENCE_CHECKPOINTS = ("mc_q.pt", "sarsa.pt", "q_learning.pt")
-PHASE_FILE = "phase.csv"
-BELIEF_FILE = "belief.csv"
-PROBE_FILE = "probe.csv"           # S2-B0: same columns as belief.csv, source b0_probe (D-104)
 SMART = "Smart"
-SELFPLAY_DEALS_OPTION = "belief_selfplay_deals"
 
 
 def stage2_result_files(level: str) -> tuple[str, ...]:
     """Result files the final-evaluation hook of a belief level writes (D-100~D-102)."""
-    if level == NONE:
-        return ()
-    return (PHASE_FILE, BELIEF_FILE) if level in (B1, B2) else (PHASE_FILE,)
+    return () if level == NONE else RESULT_FILES[LEVEL_LABELS[level]]
 
 
 def selfplay_deals(options: Mapping[str, Any], level: str) -> int | None:

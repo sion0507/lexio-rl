@@ -14,6 +14,7 @@ from lexio_rl.evaluation import evaluate
 from lexio_rl.training.b0_probe import B0ProbeTrainer, check_options
 from lexio_rl.training.mc_q import MonteCarloQTrainer
 from lexio_rl.training.q_learning import QLearningTrainer
+from lexio_rl.training.sarsa import SarsaTrainer
 from test_belief_training import REFERENCE, oracle_reference_checkpoint
 from test_mc_q import small_context
 from test_mc_q_run_id import equal_nested
@@ -100,8 +101,9 @@ def test_probe_probabilities_are_masked_like_b2(tmp_path):
     assert probabilities[u].sum(axis=1) == pytest.approx(1.0)
 
 
-@pytest.mark.parametrize("cls,extra", [(MonteCarloQTrainer, {}), (QLearningTrainer, {"target_update_interval": 2})],
-                         ids=["mc_q", "q_learning"])
+@pytest.mark.parametrize("cls,extra", [(MonteCarloQTrainer, {}), (SarsaTrainer, {"target_update_interval": 2}),
+                                       (QLearningTrainer, {"target_update_interval": 2})],
+                         ids=["mc_q", "sarsa", "q_learning"])
 def test_reevaluation_equals_the_stage1_evaluation(tmp_path, monkeypatch, cls, extra):
     monkeypatch.setattr(evaluation, "perf_counter_ns", lambda: 0)
     b0_folder = stage1_checkpoint(tmp_path, cls, **extra)

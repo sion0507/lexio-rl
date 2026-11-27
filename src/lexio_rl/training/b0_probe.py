@@ -26,14 +26,14 @@ from lexio_rl.belief import TILE_COUNT, true_owners, unseen_tiles
 from lexio_rl.environment import MAX_OPPONENTS, LexioEnv, Observation, PublicHistory
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
 from lexio_rl.experiments.registry import get_trainer_factory
+from lexio_rl.stage2_names import (
+    B0_PROBE_SOURCE, LEVEL_B0, ORACLE_REFERENCE_OPTION, PROBE_FILE, RESULT_FILES, SELFPLAY_DEALS_OPTION,
+)
 from .b2 import classifier_loss, masked_log_probabilities, owner_probabilities
 from .belief_input import NONE, belief_level
 from .network import encode_observation
 from .rng_state import restore_torch_rng, torch_rng_snapshot
-from .stage2 import (
-    ORACLE_REFERENCE_OPTION, PHASE_FILE, PROBE_FILE, SELFPLAY_DEALS_OPTION, Stage2EvaluationHook,
-    load_oracle_reference,
-)
+from .stage2 import Stage2EvaluationHook, load_oracle_reference
 
 CHECKPOINT_FILE = "b0_probe.pt"
 CHECKPOINT_VERSION = 1
@@ -43,7 +43,6 @@ OPTIONS = (
     ORACLE_REFERENCE_OPTION, SELFPLAY_DEALS_OPTION,
     "probe_learning_rate", "probe_batch_size", "probe_buffer_capacity", "probe_updates_per_round",
 )
-SOURCE = "b0_probe"
 
 
 def check_options(options: Mapping[str, Any]) -> None:
@@ -243,10 +242,10 @@ class B0ProbeTrainer:
 
     @staticmethod
     def final_result_files(options: Mapping[str, object]) -> tuple[str, ...]:
-        return (PHASE_FILE, PROBE_FILE)
+        return RESULT_FILES[LEVEL_B0]
 
     def final_evaluation_hook(self) -> Stage2EvaluationHook:
         return Stage2EvaluationHook(
-            self.reference, {SOURCE: self.probabilities}, self.agent_factory(),
+            self.reference, {B0_PROBE_SOURCE: self.probabilities}, self.agent_factory(),
             self.context.num_players, self.selfplay_deals, belief_file=PROBE_FILE,
         )
