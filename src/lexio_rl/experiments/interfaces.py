@@ -94,7 +94,11 @@ class Evaluator(Protocol):
         *,
         num_players: int,
         num_deals: int,
+        observer: Callable[[Any], None] | None = None,
     ) -> list[EvalSummary]:
         """평가 분배 앞쪽 `num_deals`개 × 좌석 회전으로 상대마다 평가하고,
-        `output_dir`에 eval.csv와 eval_deals.csv.gz를 쓴 뒤 상대별 요약을 돌려준다."""
+        `output_dir`에 eval.csv와 eval_deals.csv.gz를 쓴 뒤 상대별 요약을 돌려준다.
+
+        `observer`(스펙 5-1)는 평가 에이전트의 결정마다 결정 기록을 받는다. 실행기는
+        학습기가 최종 평가 훅을 줄 때만 넘기므로, 관찰기를 모르는 평가기도 그대로 쓸 수 있다."""
         ...
