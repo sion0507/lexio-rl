@@ -174,3 +174,35 @@ def true_owners(observation: Observation, true_hands: Sequence[Sequence[int]]) -
     if not np.array_equal(owners >= 0, unseen_tiles(observation).astype(bool)):
         raise ValueError("The true hands do not match the observation")
     return owners
+
+
+def tile_log_likelihood(log_probabilities: NDArray[np.floating], owners: NDArray[np.int64]) -> float:
+    """Mean over u in U of log p(x_u = actual owner), from 60 x 4 log-probabilities."""
+    unseen = owners >= 0
+    return float(np.asarray(log_probabilities, dtype=np.float64)[unseen, owners[unseen]].mean())
+
+
+def belief_accuracy(
+    probabilities: NDArray[np.floating], observation: Observation, true_hands: Sequence[Sequence[int]],
+) -> tuple[float, float]:
+    """(tile log-likelihood, count error) of owner probabilities (60 x 4, tile-major) (03 문서 8절).
+
+    Log-likelihood is the mean over u in U of log p(x_u = actual owner). Count error is
+    (1 / (N-1)) * sum_j sum_k |c_hat_jk - c*_jk| with c_hat_jk the probability mass of
+    number k on slot j and c*_jk the actual count.
+    """
+    probabilities = np.asarray(probabilities, dtype=np.float64)
+    if probabilities.shape != (TILE_COUNT, MAX_OPPONENTS):
+        raise ValueError("Expected 60 x 4 owner probabilities")
+    owners = true_owners(observation, true_hands)
+    unseen = owners >= 0
+    with np.errstate(divide="ignore"):
+        log_likelihood = float(np.log(probabilities[unseen, owners[unseen]]).mean())
+    opponents = opponent_count(observation)
+    actual = np.zeros((MAX_OPPONENTS, NUMBER_COUNT))
+    for slot in range(opponents):
+        actual[slot] = (owners == slot).reshape(NUMBER_COUNT, SUIT_COUNT).sum(axis=1)
+    masked = np.where(unseen[:, None], probabilities, 0.0)
+    expected = masked.reshape(NUMBER_COUNT, SUIT_COUNT, MAX_OPPONENTS).sum(axis=1).T
+    error = float(np.abs(expected[:opponents] - actual[:opponents]).sum() / opponents)
+    return log_likelihood, error

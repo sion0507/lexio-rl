@@ -10,7 +10,7 @@ declare the same needs to the harness (D-97).
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -19,6 +19,7 @@ from torch import Tensor
 
 from lexio_rl.belief import B1_DIM, ORACLE_DIM, b1_features, oracle_features
 from lexio_rl.environment import LexioEnv, Observation, PublicHistory
+from .b2 import B2_DIM, B2_EXTRA_DIM, B2Module, ClassifierInput, b2_extra_features
 from .network import encode_observation
 
 EncodedState = tuple[Tensor, Tensor]
@@ -26,9 +27,10 @@ EncodedState = tuple[Tensor, Tensor]
 BELIEF_OPTION = "belief_level"
 NONE = "none"
 B1 = "b1"
+B2 = "b2"
 ORACLE = "oracle"
-BELIEF_LEVELS = (NONE, B1, ORACLE)
-LEVEL_LABELS = {B1: "B1", ORACLE: "Oracle"}
+BELIEF_LEVELS = (NONE, B1, B2, ORACLE)
+LEVEL_LABELS = {B1: "B1", B2: "B2", ORACLE: "Oracle"}
 
 
 def belief_level(options: Mapping[str, Any]) -> str:
@@ -57,11 +59,11 @@ class StateEncoder:
 
     @property
     def dim(self) -> int:
-        return {NONE: 0, B1: B1_DIM, ORACLE: ORACLE_DIM}[self.level]
+        return {NONE: 0, B1: B1_DIM, B2: B2_DIM, ORACLE: ORACLE_DIM}[self.level]
 
     @property
     def wants_public_history(self) -> bool:
-        return self.level == B1
+        return self.level in (B1, B2)
 
     @property
     def privileged(self) -> bool:
@@ -94,6 +96,33 @@ class StateEncoder:
             env.public_history() if self.wants_public_history else None,
             env.true_hands() if self.privileged else None,
         )
+
+
+class B2Encoder(StateEncoder):
+    """B2 input = [B1; classifier owner probabilities; expected counts] (D-102).
+
+    While ``active()`` is false (warmup, Q-15) the classifier part is zero and the policy
+    trains as with B1 features followed by zeros (D-36).
+    """
+
+    def __init__(self, module: B2Module, active: Callable[[], bool]) -> None:
+        super().__init__(B2)
+        self.module = module
+        self.active = active
+
+    def encode_sample(self, observation: Observation, public_history: PublicHistory | None) -> tuple[EncodedState, ClassifierInput]:
+        if public_history is None:
+            raise ValueError("Belief level b2 needs the round's public history")
+        hand, public = encode_observation(observation)
+        sample = ClassifierInput.build(observation, public_history)
+        if self.active():
+            extra = b2_extra_features(self.module.probabilities(sample))[0]
+        else:
+            extra = torch.zeros(B2_EXTRA_DIM, dtype=torch.float32)
+        return (hand, torch.cat((public, sample.b1, extra))), sample
+
+    def encode(self, observation, public_history=None, true_hands=None) -> EncodedState:
+        return self.encode_sample(observation, public_history)[0]
 
 
 NO_BELIEF = StateEncoder(NONE)

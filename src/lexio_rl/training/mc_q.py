@@ -11,17 +11,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from random import Random
 
+import numpy as np
 import torch
 from torch import Tensor, nn
 
+from lexio_rl.belief import baseline_owner_probabilities, tile_log_likelihood, true_owners
 from lexio_rl.environment import Action, LexioEnv, Observation, PublicHistory
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
+from .b2 import B2Module
 from .belief_input import (
-    NO_BELIEF, NONE, EncodedState, StateEncoder, belief_level, comparable_options, configure_agent,
+    B1, B2, NO_BELIEF, NONE, B2Encoder, EncodedState, StateEncoder, belief_level, comparable_options,
+    configure_agent,
 )
 from .network import LexioActionScorer, encode_action
 from .rng_state import restore_torch_rng, torch_rng_snapshot
-from .stage2 import GreedyReference, Stage2EvaluationHook, load_oracle_reference, oracle_reference_run
+from .stage2 import (
+    GreedyReference, Stage2EvaluationHook, load_oracle_reference, oracle_reference_run, selfplay_deals,
+)
 
 CHECKPOINT_FILE = "mc_q.pt"
 
@@ -105,7 +111,12 @@ class MonteCarloQTrainer:
         self.device = torch.device(context.device)
         self.rng = Random(context.seed)
         torch.manual_seed(context.seed % (1 << 63))
+        self.b2: B2Module | None = None
         self.belief = self._make_encoder(belief_level(options))
+        # B1/B2: deals of the self-play belief-accuracy context in belief.csv (D-102).
+        self.belief_selfplay_deals = selfplay_deals(options, self.belief.level)
+        # Curve belief accuracy: tile log-likelihood on self-play data since the last curve point.
+        self._curve_log_likelihood = [0.0, 0]
         self.model = LexioActionScorer(
             dim=int(options["model_dim"]),
             heads=int(options["attention_heads"]),
@@ -140,11 +151,58 @@ class MonteCarloQTrainer:
         self.updates_done = 0
 
     def _make_encoder(self, level: str) -> StateEncoder:
+        if level == B2:
+            self.b2 = B2Module(self.context.options, self.device, self.context.seed)
+            # The warmup rounds count toward total_rounds (D-36).
+            return B2Encoder(self.b2, lambda: self.rounds_trained >= self.b2.warmup_rounds)
         return StateEncoder(level)
 
     def _encode_decision(self, observation: Observation, env: LexioEnv) -> EncodedState:
-        """The policy input the acting seat sees now; stored as is for updates (D-99)."""
-        return self.belief.encode_env(observation, env)
+        """The policy input the acting seat sees now; stored as is for updates (D-99).
+
+        B1/B2 also track the curve's belief log-likelihood; B2 collects the classifier's
+        (input, actual owners) sample from every seat's decision (D-27).
+        """
+        level = self.belief.level
+        if level == B2:
+            assert isinstance(self.belief, B2Encoder) and self.b2 is not None
+            state, sample = self.belief.encode_sample(observation, env.public_history())
+            hands = env.true_hands()
+            self.b2.collect(sample, observation, hands)
+            self._track(self.b2.log_probabilities(sample).numpy(), observation, hands)
+            return state
+        state = self.belief.encode_env(observation, env)
+        if level == B1:
+            with np.errstate(divide="ignore"):
+                log_baseline = np.log(baseline_owner_probabilities(observation))
+            self._track(log_baseline, observation, env.true_hands())
+        return state
+
+    def _track(self, log_probabilities, observation: Observation, hands) -> None:
+        self._curve_log_likelihood[0] += tile_log_likelihood(log_probabilities, true_owners(observation, hands))
+        self._curve_log_likelihood[1] += 1
+
+    def belief_accuracy(self) -> float | None:
+        """curve.csv belief accuracy: mean tile log-likelihood since the previous curve point."""
+        total, count = self._curve_log_likelihood
+        self._curve_log_likelihood = [0.0, 0]
+        return total / count if count else None
+
+    def _belief_state(self) -> dict:
+        """Extra checkpoint entries of belief levels; empty for stage 1 (unchanged checkpoints)."""
+        if self.belief.level not in (B1, B2):
+            return {}
+        state = {"belief_curve": list(self._curve_log_likelihood)}
+        if self.b2 is not None:
+            state["b2"] = self.b2.state()
+        return state
+
+    def _restore_belief_state(self, snapshot) -> None:
+        if self.belief.level not in (B1, B2):
+            return
+        self._curve_log_likelihood = [float(snapshot["belief_curve"][0]), int(snapshot["belief_curve"][1])]
+        if self.b2 is not None:
+            self.b2.restore(snapshot["b2"])
 
     @property
     def epsilon(self) -> float:
@@ -212,19 +270,27 @@ class MonteCarloQTrainer:
             raise ValueError("num_rounds must be nonnegative")
         total_decisions = 0
         losses: list[float] = []
+        belief_losses: list[float] = []
         for _ in range(num_rounds):
             total_decisions += self._play_round()
             self.rounds_trained += 1
             for _ in range(self.updates_per_round):
                 if self.buffer:
                     losses.append(self._update())
-        return {
+                    # B2: the classifier steps in the same iteration with its own optimizer.
+                    if self.b2 is not None and self.b2.buffer:
+                        belief_losses.append(self.b2.update())
+        stats = {
             "mc_q_loss": sum(losses) / len(losses) if losses else 0.0,
             "mc_q_epsilon": self.epsilon,
             "mc_q_buffer_size": float(len(self.buffer)),
             "mc_q_decisions_per_round": total_decisions / max(num_rounds, 1),
             "mc_q_updates": float(len(losses)),
         }
+        if self.b2 is not None:
+            stats["b2_classifier_loss"] = sum(belief_losses) / len(belief_losses) if belief_losses else 0.0
+            stats["b2_classifier_updates"] = float(len(belief_losses))
+        return stats
 
     def save(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)
@@ -242,6 +308,7 @@ class MonteCarloQTrainer:
             "updates_done": self.updates_done,
             "options": dict(self.context.options),
             "total_rounds": self.total_rounds,
+            **self._belief_state(),
         }
         torch.save(snapshot, directory / CHECKPOINT_FILE)
 
@@ -271,6 +338,7 @@ class MonteCarloQTrainer:
         restore_torch_rng(self.device, snapshot)
         self.rounds_trained = int(snapshot["rounds_trained"])
         self.updates_done = int(snapshot["updates_done"])
+        self._restore_belief_state(snapshot)
 
     def agent_factory(self) -> AgentFactory:
         # A fresh agent wrapper is required for each evaluated seat.
@@ -283,4 +351,11 @@ class MonteCarloQTrainer:
         reference = self._reference_policy
         if self.oracle_reference == self.context.run_id:
             reference = GreedyReference(self.model, self.belief)   # S2-Oracle seed 1 itself
-        return Stage2EvaluationHook(reference)
+        if self.belief.level not in (B1, B2):
+            return Stage2EvaluationHook(reference)
+        sources = {"b1_baseline": lambda observation, history: baseline_owner_probabilities(observation)}
+        if self.b2 is not None:
+            sources["b2_classifier"] = self.b2.numpy_probabilities
+        return Stage2EvaluationHook(
+            reference, sources, self.agent_factory(), self.context.num_players, self.belief_selfplay_deals,
+        )

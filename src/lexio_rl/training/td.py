@@ -111,6 +111,7 @@ class TDTrainer(MonteCarloQTrainer):
             "rng": self.rng.getstate(), **torch_rng_snapshot(self.device),
             "rounds_trained": self.rounds_trained, "updates_done": self.updates_done,
             "target_syncs": self.target_syncs,
+            **self._belief_state(),
         }
         temporary = directory / (self.checkpoint_file + ".tmp")
         torch.save(snapshot, temporary)
@@ -136,3 +137,4 @@ class TDTrainer(MonteCarloQTrainer):
         self.rounds_trained = int(snapshot["rounds_trained"])
         self.updates_done = int(snapshot["updates_done"])
         self.target_syncs = int(snapshot["target_syncs"])
+        self._restore_belief_state(snapshot)

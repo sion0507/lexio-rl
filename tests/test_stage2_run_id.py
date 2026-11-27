@@ -89,7 +89,7 @@ def test_s2_oracle_then_b1_quick_runs_write_phase_and_resume_exactly(repo, monke
     quick = interrupted_then_resumed(repo, monkeypatch, full_id, resume_id)
     for run_id in (full_id, resume_id):
         folder = quick / run_id
-        assert {"meta.json", "curve.csv", "eval.csv", "eval_deals.csv.gz", "phase.csv"} <= {
+        assert {"meta.json", "curve.csv", "eval.csv", "eval_deals.csv.gz", "phase.csv", "belief.csv"} <= {
             p.name for p in folder.iterdir()}
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         assert meta["status"] == "finished" and meta["config"]["trainer_options"]["belief_level"] == "b1"
@@ -128,3 +128,47 @@ def test_finalize_only_rewrites_a_missing_phase_file(repo, monkeypatch):
     assert code == 0, err
     assert "마무리만" in output
     assert csv_rows(folder / "phase.csv") == expected
+
+
+def test_s2_b2_quick_run_with_warmup_writes_belief_and_resumes_exactly(repo, monkeypatch):
+    stage2_repo(repo, {"s2-b1-smoke": "s2-b1-smoke"})
+    for name in ("s2-b2-continuous", "s2-b2-resumed"):
+        config = stage2_config("s2-b2-smoke").replace("belief_warmup_rounds = 0", "belief_warmup_rounds = 1")
+        config = config.replace("[quick]\ntotal_rounds = 2\neval_interval = 1", "[quick]\ntotal_rounds = 4\neval_interval = 2")
+        assert "belief_warmup_rounds = 1" in config and "total_rounds = 4" in config
+        repo.write(f"configs/{name}.toml", config)
+    full_id, resume_id = "SMOKE-s2-b2-continuous-s5", "SMOKE-s2-b2-resumed-s5"
+    repo.write_runs([
+        (ORACLE_ID, "SMOKE", "s2-oracle-t", 1, "", ""),
+        (full_id, "SMOKE", "s2-b2-continuous", 5, "", ORACLE_ID),
+        (resume_id, "SMOKE", "s2-b2-resumed", 5, "", ORACLE_ID),
+    ])
+    code, _, err = repo.cli("run", ORACLE_ID, "--quick")
+    assert code == 0, err
+    quick = interrupted_then_resumed(repo, monkeypatch, full_id, resume_id)
+
+    for run_id in (full_id, resume_id):
+        files = {p.name for p in (quick / run_id).iterdir()}
+        assert {"meta.json", "curve.csv", "eval.csv", "eval_deals.csv.gz", "phase.csv", "belief.csv"} <= files
+        meta = json.loads((quick / run_id / "meta.json").read_text(encoding="utf-8"))
+        assert meta["rounds_done"] == 4            # the warmup round is part of the 4 rounds (D-36)
+    snapshots = [torch.load(quick / "checkpoints" / run_id / "final" / "mc_q.pt", weights_only=True)
+                 for run_id in (full_id, resume_id)]
+    equal_nested(*snapshots)
+    assert snapshots[0]["b2"]["updates"] > 0
+    curve = csv_rows(quick / resume_id / "curve.csv")
+    assert curve == csv_rows(quick / full_id / "curve.csv")
+    accuracy = {int(row["rounds"]): row["belief_accuracy"] for row in curve}
+    assert accuracy[0] == "" and float(accuracy[2]) < 0 and float(accuracy[4]) < 0
+    belief = csv_rows(quick / resume_id / "belief.csv")
+    assert belief == csv_rows(quick / full_id / "belief.csv")
+    assert {row["source"] for row in belief} == {"b1_baseline", "b2_classifier"}
+    assert {row["context"] for row in belief} == {"selfplay", "smart"}
+    assert all(row["agent"] == "MC Q-B2" for row in belief)
+    smart_all = [row for row in belief if row["context"] == "smart" and row["situation"] == "all"]
+    import gzip
+    with gzip.open(quick / resume_id / "eval_deals.csv.gz", "rt", encoding="utf-8", newline="") as file:
+        smart_decisions = sum(int(r["decision_count"]) for r in csv.DictReader(file) if r["opponent"] == "Smart")
+    assert all(int(row["decisions"]) == smart_decisions for row in smart_all)
+    log = csv_rows(quick / resume_id / "logs" / "train_log.csv")
+    assert any(row["key"] == "b2_classifier_loss" for row in log)

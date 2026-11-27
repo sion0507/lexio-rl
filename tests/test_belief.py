@@ -194,3 +194,76 @@ def test_mismatched_history_is_rejected():
     env = scenario_a()
     with pytest.raises(ValueError):
         b1_features(env.observe(), PublicHistory(4, 0, ()))
+
+
+# ---------------------------------------------------------------- accuracy (Spec 5-4)
+
+
+def fake_belief(observation, history=None):
+    """Every unseen tile: 0.75 on the next seat, 0.25 on the one after (3 players)."""
+    probabilities = np.zeros((60, 4))
+    u = unseen_tiles(observation).astype(bool)
+    probabilities[u, 0], probabilities[u, 1] = 0.75, 0.25
+    return probabilities
+
+
+def test_accuracy_of_a_fixed_belief_by_hand():
+    from lexio_rl.belief import belief_accuracy
+
+    env = scenario_a()
+    log_likelihood, error = belief_accuracy(fake_belief(env.observe()), env.observe(), env.true_hands())
+    # Seat 1 holds 10 of the 19 unseen tiles, seat 2 holds 9.
+    assert log_likelihood == pytest.approx((10 * np.log(0.75) + 9 * np.log(0.25)) / 19)
+    # U per number 1..9 = [3,4,1,1,1,1,2,4,2]; seat 1 = [2,2,1,1,1,1,1,1,0]; seat 2 = [1,2,0,0,0,0,1,3,2].
+    # Slot 0: |2.25-2|+|3-2|+4*|.75-1|+|1.5-1|+|3-1|+|1.5-0| = 6.25; slot 1 likewise 6.25.
+    assert error == pytest.approx(6.25)
+
+
+def test_baseline_accuracy_matches_its_definition():
+    from lexio_rl.belief import belief_accuracy
+
+    env = scenario_a()
+    log_likelihood, _ = belief_accuracy(baseline_owner_probabilities(env.observe()), env.observe(),
+                                        env.true_hands())
+    assert log_likelihood == pytest.approx((10 * np.log(10 / 19) + 9 * np.log(9 / 19)) / 19)
+
+
+def test_smart_context_rows_from_harness_records(tmp_path):
+    import csv
+
+    from lexio_rl.agents import RandomAgent, SmartAgent
+    from lexio_rl.belief import belief_accuracy
+    from lexio_rl.belief_metrics import BELIEF_COLUMNS, BeliefAccuracy
+    from lexio_rl.evaluation import evaluate
+    from lexio_rl.phase import PHASE_CELLS, phase_cell
+
+    accuracy = BeliefAccuracy({"fake": fake_belief})
+    records = []
+
+    def observer(record):
+        if record.opponent == "Smart":
+            records.append(record)
+            accuracy.add("smart", record.agent, record.observation, record.public_history, record.true_hands)
+
+    evaluate(RandomAgent, [RandomAgent, SmartAgent], tmp_path, num_deals=2, observer=observer)
+    accuracy.write(tmp_path / "belief.csv")
+    with (tmp_path / "belief.csv").open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source))
+    assert list(rows[0]) == list(BELIEF_COLUMNS)
+    assert len(rows) == 2 * 1 * 41
+    smart_all = next(r for r in rows if r["context"] == "smart" and r["situation"] == "all")
+    values = [belief_accuracy(fake_belief(r.observation), r.observation, r.true_hands) for r in records]
+    assert int(smart_all["decisions"]) == len(records) > 0
+    assert float(smart_all["tile_log_likelihood"]) == pytest.approx(np.mean([v[0] for v in values]))
+    assert float(smart_all["count_error"]) == pytest.approx(np.mean([v[1] for v in values]))
+    cells = [r for r in rows if r["context"] == "smart" and r["situation"] != "all"]
+    assert [(r["min_opponent_tiles"], r["situation"], r["has_one_or_two"]) for r in cells] == list(PHASE_CELLS)
+    assert sum(int(r["decisions"]) for r in cells) == len(records)
+    for row in cells:
+        mine = [v for r, v in zip(records, values) if phase_cell(r.observation) == (
+            row["min_opponent_tiles"], row["situation"], row["has_one_or_two"])]
+        if mine:
+            assert float(row["tile_log_likelihood"]) == pytest.approx(np.mean([v[0] for v in mine]))
+        else:
+            assert row["tile_log_likelihood"] == "" and row["decisions"] == "0"
+    assert all(r["decisions"] == "0" for r in rows if r["context"] == "selfplay")

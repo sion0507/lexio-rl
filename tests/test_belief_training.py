@@ -21,6 +21,7 @@ TRAINERS = (MonteCarloQTrainer, SarsaTrainer, QLearningTrainer)
 
 
 REFERENCE = "S2-Oracle-ref-s1"
+B2_OPTIONS = {"belief_learning_rate": 1e-3, "belief_batch_size": 8, "belief_buffer_capacity": 512}
 
 
 def oracle_reference_checkpoint(tmp_path):
@@ -40,6 +41,11 @@ def context(tmp_path, level=None, **extra):
     dependencies = {}
     if level is not None:
         options["belief_level"] = level
+        if level in ("b1", "b2"):
+            options.setdefault("belief_selfplay_deals", 1)
+        if level == "b2":
+            for key, value in B2_OPTIONS.items():
+                options.setdefault(key, value)
         if level != "none" and "oracle_reference" not in extra:
             if level == "oracle":
                 options["oracle_reference"] = base.run_id
@@ -201,6 +207,7 @@ def test_oracle_reads_actual_hands_and_is_privileged(tmp_path, cls, monkeypatch)
 
 def test_stage2_levels_require_a_valid_oracle_reference(tmp_path):
     base = small_context(tmp_path)
+    base = replace(base, options=dict(base.options, belief_selfplay_deals=1))
     with pytest.raises(ValueError, match="oracle_reference"):
         MonteCarloQTrainer(replace(base, options=dict(base.options, belief_level="b1")))
     with pytest.raises(ValueError, match="Only the Oracle run"):
@@ -209,8 +216,14 @@ def test_stage2_levels_require_a_valid_oracle_reference(tmp_path):
     with pytest.raises(ValueError, match="depends_on"):
         MonteCarloQTrainer(replace(base, options=dict(
             base.options, belief_level="b1", oracle_reference="S2-Oracle-x-s1")))
+    stage1 = small_context(tmp_path)
     with pytest.raises(ValueError, match="only for runs with a belief level"):
-        MonteCarloQTrainer(replace(base, options=dict(base.options, oracle_reference="S2-Oracle-x-s1")))
+        MonteCarloQTrainer(replace(stage1, options=dict(stage1.options, oracle_reference="S2-Oracle-x-s1")))
+    with pytest.raises(ValueError, match="only for belief levels b1 and b2"):
+        MonteCarloQTrainer(replace(stage1, options=dict(stage1.options, belief_selfplay_deals=1)))
+    with pytest.raises(ValueError, match="belief_selfplay_deals"):
+        MonteCarloQTrainer(replace(stage1, options=dict(
+            stage1.options, belief_level="b1", oracle_reference="S2-Oracle-x-s1")))
     b1_checkpoint = tmp_path / "b1-final"
     make(MonteCarloQTrainer, tmp_path, "b1").save(b1_checkpoint)
     with pytest.raises(ValueError, match="not an Oracle-level checkpoint"):

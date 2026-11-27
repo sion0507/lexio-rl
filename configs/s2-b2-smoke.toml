@@ -1,0 +1,14 @@
+# 2단계 B2 빠른 확인 (스펙 5-4 #44): 설치와 결과 형식 확인용이고 연구 설정이 아님.
+# 분류 모델 학습률·배치·버퍼와 워밍업(Q-15)의 연구 값은 B2 첫 단기 실행 뒤 정함(#48).
+extends = "s2-b1-smoke"
+
+[trainer_options]
+belief_level = "b2"
+belief_learning_rate = 0.001
+belief_batch_size = 16
+belief_buffer_capacity = 256
+belief_warmup_rounds = 0
+
+[quick]
+total_rounds = 2
+eval_interval = 1
