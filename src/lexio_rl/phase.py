@@ -25,7 +25,8 @@ PHASE_CELLS = tuple(
 )
 PHASE_COLUMNS = (
     "agent", "opponent", "min_opponent_tiles", "situation", "has_one_or_two",
-    "decisions", "pass_rate", "one_two_rate", "oracle_agreement",
+    "decisions", "pass_rate", "one_two_rate", "one_two_legal_decisions", "one_two_when_legal_rate",
+    "oracle_agreement",
 )
 ONE_TWO_TILES = frozenset((*ONE_TILES, *TWO_TILES))
 
@@ -65,7 +66,9 @@ class PhaseObserver:
 
     Rates are over the cell's decisions: pass rate (blank for lead cells, where
     passing is illegal), the rate of plays containing a 1 or a 2, and agreement
-    with ``reference`` (blank without a reference). Cells without decisions keep
+    with ``reference`` (blank without a reference). ``one_two_when_legal_rate`` is
+    the rate of 1/2 plays among the decisions where some legal combination held a
+    1 or a 2 (``one_two_legal_decisions``, D-103). Cells without decisions keep
     their row with zero decisions and blank rates.
     """
 
@@ -82,21 +85,23 @@ class PhaseObserver:
             raise ValueError("One phase observer per evaluated agent")
         if record.opponent not in self.opponents:
             self.opponents.append(record.opponent)
-        counts = self.counts.setdefault((record.opponent, phase_cell(record.observation)), [0, 0, 0, 0])
+        counts = self.counts.setdefault((record.opponent, phase_cell(record.observation)), [0, 0, 0, 0, 0])
         counts[0] += 1
         counts[1] += record.action.kind == ActionKind.PASS
         counts[2] += plays_one_or_two(record.action)
         if self.reference is not None:
             counts[3] += record.action == self.reference(record)
+        # Playing a 1 or 2 implies one was legal, so counts[2] is also the numerator of this rate.
+        counts[4] += any(plays_one_or_two(action) for action in record.legal_actions)
 
     def rows(self) -> list[dict[str, str]]:
         rows = []
         for opponent in self.opponents:
             for cell in PHASE_CELLS:
-                decisions, passes, one_two, agree = self.counts.get((opponent, cell), [0, 0, 0, 0])
+                decisions, passes, one_two, agree, legal = self.counts.get((opponent, cell), [0, 0, 0, 0, 0])
 
-                def rate(count: int) -> str:
-                    return repr(count / decisions) if decisions else ""
+                def rate(count: int, total: int = decisions) -> str:
+                    return repr(count / total) if total else ""
 
                 rows.append({
                     "agent": self.agent or "", "opponent": opponent,
@@ -104,6 +109,8 @@ class PhaseObserver:
                     "decisions": str(decisions),
                     "pass_rate": "" if cell[1] == "lead" else rate(passes),
                     "one_two_rate": rate(one_two),
+                    "one_two_legal_decisions": str(legal),
+                    "one_two_when_legal_rate": rate(one_two, legal),
                     "oracle_agreement": rate(agree) if self.reference is not None else "",
                 })
         return rows

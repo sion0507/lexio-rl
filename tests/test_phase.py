@@ -125,19 +125,26 @@ def test_phase_csv_counts_rates_and_agreement_by_hand(tmp_path):
     totals = {}
     for record in seen:
         key = (record.opponent, *expected_cell(record))
-        counts = totals.setdefault(key, [0, 0, 0, 0])
+        counts = totals.setdefault(key, [0, 0, 0, 0, 0])
         counts[0] += 1
         counts[1] += record.action.kind == P
         counts[2] += any(tile < 8 for tile in record.action.tiles)
         counts[3] += record.action == reference(record)
+        counts[4] += any(tile < 8 for action in record.legal_actions for tile in action.tiles)
     assert sum(int(r["decisions"]) for r in rows) == len(seen)
     for row in rows:
         key = (row["opponent"], row["min_opponent_tiles"], row["situation"], row["has_one_or_two"])
-        decisions, passes, one_two, agree = totals.get(key, [0, 0, 0, 0])
+        decisions, passes, one_two, agree, legal = totals.get(key, [0, 0, 0, 0, 0])
         assert row["agent"] == "First" and int(row["decisions"]) == decisions
+        assert int(row["one_two_legal_decisions"]) == legal
         if decisions == 0:
             assert row["pass_rate"] == row["one_two_rate"] == row["oracle_agreement"] == ""
+            assert row["one_two_when_legal_rate"] == ""
             continue
+        if legal:
+            assert float(row["one_two_when_legal_rate"]) == one_two / legal
+        else:
+            assert row["one_two_when_legal_rate"] == "" and one_two == 0
         assert row["pass_rate"] == ("" if row["situation"] == "lead" else repr(passes / decisions))
         assert float(row["one_two_rate"]) == one_two / decisions
         assert float(row["oracle_agreement"]) == agree / decisions
