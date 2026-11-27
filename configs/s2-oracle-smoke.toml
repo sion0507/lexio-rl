@@ -1,0 +1,7 @@
+# 2단계 Oracle 빠른 확인 (스펙 5-3 #43): 설치와 결과 형식 확인용이고 연구 설정이 아님.
+# 시드 1 실행은 자기 정책이 Oracle 일치율 기준이고(D-101), 다른 2단계 빠른 확인 실행의 선행 실행임.
+extends = "mc-q-smoke"
+
+[trainer_options]
+belief_level = "oracle"
+oracle_reference = "SMOKE-s2-oracle-smoke-s1"

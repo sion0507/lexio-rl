@@ -17,10 +17,11 @@ from torch import Tensor, nn
 from lexio_rl.environment import Action, LexioEnv, Observation, PublicHistory
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
 from .belief_input import (
-    NO_BELIEF, EncodedState, StateEncoder, belief_level, comparable_options, configure_agent,
+    NO_BELIEF, NONE, EncodedState, StateEncoder, belief_level, comparable_options, configure_agent,
 )
 from .network import LexioActionScorer, encode_action
 from .rng_state import restore_torch_rng, torch_rng_snapshot
+from .stage2 import GreedyReference, Stage2EvaluationHook, load_oracle_reference, oracle_reference_run
 
 CHECKPOINT_FILE = "mc_q.pt"
 
@@ -110,6 +111,13 @@ class MonteCarloQTrainer:
             heads=int(options["attention_heads"]),
             belief_dim=self.belief.dim,
         ).to(self.device)
+        # Stage 2: Oracle-agreement reference (S2-Oracle seed 1, D-101). Loaded now so a
+        # wrong or missing reference stops the run before training, not after it.
+        self.oracle_reference = oracle_reference_run(context, self.belief.level)
+        self._reference_policy = (
+            load_oracle_reference(context.dependency_checkpoints[self.oracle_reference], self.device)
+            if self.oracle_reference not in (None, context.run_id) else None
+        )
         self.optimizer = torch.optim.Adam(
             self.model.parameters(), lr=float(options["learning_rate"])
         )
@@ -267,3 +275,12 @@ class MonteCarloQTrainer:
     def agent_factory(self) -> AgentFactory:
         # A fresh agent wrapper is required for each evaluated seat.
         return lambda: MonteCarloQAgent(self.model, self.belief)
+
+    def final_evaluation_hook(self) -> Stage2EvaluationHook | None:
+        """Stage-2 runs add phase.csv to the final evaluation (Spec 5-3); stage 1 adds nothing."""
+        if self.belief.level == NONE:
+            return None
+        reference = self._reference_policy
+        if self.oracle_reference == self.context.run_id:
+            reference = GreedyReference(self.model, self.belief)   # S2-Oracle seed 1 itself
+        return Stage2EvaluationHook(reference)

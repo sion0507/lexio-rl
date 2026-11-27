@@ -20,12 +20,33 @@ from test_mc_q import small_context
 TRAINERS = (MonteCarloQTrainer, SarsaTrainer, QLearningTrainer)
 
 
+REFERENCE = "S2-Oracle-ref-s1"
+
+
+def oracle_reference_checkpoint(tmp_path):
+    """An (untrained) Oracle-level MC Q final checkpoint standing in for S2-Oracle seed 1."""
+    folder = tmp_path / "reference-final"
+    if not folder.exists():
+        base = small_context(tmp_path)
+        options = dict(base.options, belief_level="oracle", oracle_reference=REFERENCE)
+        MonteCarloQTrainer(replace(base, run_id=REFERENCE, options=options)).save(folder)
+    return folder
+
+
 def context(tmp_path, level=None, **extra):
+    """Stage-2 levels name the Oracle reference; it is a dependency unless the run is that Oracle."""
     base = small_context(tmp_path)
     options = dict(base.options, **extra)
+    dependencies = {}
     if level is not None:
         options["belief_level"] = level
-    return replace(base, options=options)
+        if level != "none" and "oracle_reference" not in extra:
+            if level == "oracle":
+                options["oracle_reference"] = base.run_id
+            else:
+                options["oracle_reference"] = REFERENCE
+                dependencies[REFERENCE] = oracle_reference_checkpoint(tmp_path)
+    return replace(base, options=options, dependency_checkpoints=dependencies)
 
 
 def td_context(tmp_path, level=None, **extra):
@@ -140,3 +161,103 @@ def test_encoded_none_input_is_exactly_stage1():
     hand, public = NO_BELIEF.encode_env(observation, env)
     ref_hand, ref_public = encode_observation(observation)
     assert torch.equal(hand, ref_hand) and torch.equal(public, ref_public)
+
+
+# ---------------------------------------------------------------- Oracle (Spec 5-3)
+
+
+@pytest.mark.parametrize("cls", TRAINERS, ids=lambda c: c.__name__)
+def test_oracle_reads_actual_hands_and_is_privileged(tmp_path, cls, monkeypatch):
+    from lexio_rl.belief import ORACLE_DIM, oracle_features
+
+    trainer = make(cls, tmp_path, "oracle", buffer_capacity=4096)
+    assert trainer.model.public_mlp[0].in_features == PUBLIC_DIM + ORACLE_DIM == 621
+    agent = trainer.agent_factory()()
+    assert agent.name.endswith("-Oracle") and agent.privileged is True
+    assert not getattr(agent, "wants_public_history", False)
+    env = LexioEnv()
+    observation = env.reset(3, seed=4)
+    with pytest.raises(ValueError, match="actual hands"):
+        agent.select_action(observation, env.legal_actions(), Random(0))
+    assert agent.select_action(observation, env.legal_actions(), Random(0),
+                               true_hands=env.true_hands()) in env.legal_actions()
+
+    seen = []
+
+    class TracedEnv(LexioEnv):
+        def legal_actions(self):
+            observation = self.observe()
+            if observation is not None:
+                seen.append(oracle_features(observation, self.true_hands()))
+            return super().legal_actions()
+
+    from lexio_rl.training import td as td_module
+    monkeypatch.setattr(mc_q_module, "LexioEnv", TracedEnv)
+    monkeypatch.setattr(td_module, "LexioEnv", TracedEnv)
+    trainer._play_round()
+    stored = [item.public if cls is MonteCarloQTrainer else item.observation[1] for item in trainer.buffer]
+    assert sorted(v[PUBLIC_DIM:].numpy().tobytes() for v in stored) == sorted(f.tobytes() for f in seen)
+
+
+def test_stage2_levels_require_a_valid_oracle_reference(tmp_path):
+    base = small_context(tmp_path)
+    with pytest.raises(ValueError, match="oracle_reference"):
+        MonteCarloQTrainer(replace(base, options=dict(base.options, belief_level="b1")))
+    with pytest.raises(ValueError, match="Only the Oracle run"):
+        MonteCarloQTrainer(replace(base, options=dict(
+            base.options, belief_level="b1", oracle_reference=base.run_id)))
+    with pytest.raises(ValueError, match="depends_on"):
+        MonteCarloQTrainer(replace(base, options=dict(
+            base.options, belief_level="b1", oracle_reference="S2-Oracle-x-s1")))
+    with pytest.raises(ValueError, match="only for runs with a belief level"):
+        MonteCarloQTrainer(replace(base, options=dict(base.options, oracle_reference="S2-Oracle-x-s1")))
+    b1_checkpoint = tmp_path / "b1-final"
+    make(MonteCarloQTrainer, tmp_path, "b1").save(b1_checkpoint)
+    with pytest.raises(ValueError, match="not an Oracle-level checkpoint"):
+        MonteCarloQTrainer(replace(base, options=dict(
+            base.options, belief_level="b1", oracle_reference="B1-run"),
+            dependency_checkpoints={"B1-run": b1_checkpoint}))
+
+
+def test_stage1_trainers_have_no_final_evaluation_hook(tmp_path):
+    assert make(MonteCarloQTrainer, tmp_path).final_evaluation_hook() is None
+
+
+def run_hook(trainer, folder, opponents=(RandomAgent,)):
+    hook = trainer.final_evaluation_hook()
+    evaluate(trainer.agent_factory(), list(opponents), folder, num_deals=2, observer=hook.observe)
+    hook.write(folder)
+    assert hook.result_files[0] == "phase.csv"
+    import csv
+    with (folder / "phase.csv").open(encoding="utf-8", newline="") as source:
+        return list(csv.DictReader(source))
+
+
+def test_oracle_seed1_agrees_with_itself(tmp_path):
+    rows = run_hook(make(MonteCarloQTrainer, tmp_path, "oracle"), tmp_path / "eval")
+    active = [row for row in rows if int(row["decisions"])]
+    assert len(rows) == 40 and active
+    assert all(row["agent"] == "MC Q-Oracle" and float(row["oracle_agreement"]) == 1.0 for row in active)
+
+
+def test_b1_agreement_uses_the_reference_argmax(tmp_path):
+    from lexio_rl.training.stage2 import load_oracle_reference
+
+    trainer = make(MonteCarloQTrainer, tmp_path, "b1")
+    reference = load_oracle_reference(oracle_reference_checkpoint(tmp_path), torch.device("cpu"))
+    records = []
+    hook = trainer.final_evaluation_hook()
+
+    def both(record):
+        records.append(record)
+        hook.observe(record)
+
+    evaluate(trainer.agent_factory(), [RandomAgent], tmp_path / "eval", num_deals=2, observer=both)
+    hook.write(tmp_path / "eval")
+    import csv
+    with (tmp_path / "eval" / "phase.csv").open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source))
+    agree = sum(record.action == reference(record) for record in records)
+    total_agree = sum(float(r["oracle_agreement"]) * int(r["decisions"]) for r in rows if int(r["decisions"]))
+    assert sum(int(r["decisions"]) for r in rows) == len(records)
+    assert total_agree == pytest.approx(agree)

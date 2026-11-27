@@ -1,6 +1,8 @@
-# 2단계 B1 빠른 확인 (스펙 5-2 #42): 설치와 결과 형식 확인용이고 연구 설정이 아님.
+# 2단계 B1 빠른 확인 (스펙 5-2 #42·5-3 #43): 설치와 결과 형식 확인용이고 연구 설정이 아님.
 # 정식 2단계 설정 파일은 #33 인계 뒤 기본 정책 설정을 복사해 만듦(#48).
+# Oracle 일치율 기준은 S2-Oracle 시드 1의 최종 체크포인트(D-50·D-101). 실행 목록 depends_on에도 적음.
 extends = "mc-q-smoke"
 
 [trainer_options]
 belief_level = "b1"
+oracle_reference = "SMOKE-s2-oracle-smoke-s1"

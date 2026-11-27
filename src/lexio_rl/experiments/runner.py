@@ -16,6 +16,8 @@
  6. 중간 체크포인트가 있으면 거기서부터 이어서 돌린다
  7. `eval_interval` 라운드마다: 학습 → 학습 곡선용 평가 → curve.csv → 중간 체크포인트 → meta.json
  8. 최종 평가(eval.csv, eval_deals.csv.gz) → 최종 체크포인트 → meta.json 완료 기록 → 실행 목록 `완료`
+    학습기가 최종 평가 훅(`final_evaluation_hook`, 스펙 5)을 주면 같은 최종 평가의 결정을 관찰기로 넘기고,
+    평가가 끝난 뒤 훅이 2단계 결과 파일(phase.csv 등)을 결과 폴더에 쓴다
 
 빠른 확인 모드(--quick, D-65)
 - 설정 파일의 [quick] 값으로 아주 작게 돌린다 (몇 분 안에 결과 파일까지)
@@ -45,7 +47,7 @@ from .environment_info import (
 )
 from .evaluation_adapter import HarnessEvaluator, harness_available
 from .fake import FakeEvaluator
-from .interfaces import Evaluator, Trainer, TrainingContext
+from .interfaces import Evaluator, FinalEvaluationHook, Trainer, TrainingContext
 from .paths import RUN_LIST_PATH, RepoPaths
 from .recorder import CsvRecorder
 from .registry import get_trainer_factory
@@ -248,10 +250,14 @@ class _Session:
 
     def final_evaluation(self, trainer: Trainer) -> None:
         _say(f"{self.run.run_id}: 최종 평가 (평가 분배 {self.config.evaluation.final_deals}개 × 좌석 {self.config.num_players})")
+        hook = final_evaluation_hook(trainer)
         self.evaluator.evaluate(
             trainer.agent_factory(), self.config.evaluation.opponents, self.result_dir,
             num_players=self.config.num_players, num_deals=self.config.evaluation.final_deals,
+            **({} if hook is None else {"observer": hook.observe}),
         )
+        if hook is not None:
+            hook.write(self.result_dir)
 
     def finish(self, rounds_done: int, train_seconds: float) -> RunOutcome:
         self.meta.update(
@@ -266,6 +272,12 @@ class _Session:
         if self.official:
             _say(f"결과 폴더와 {RUN_LIST_PATH}를 커밋·push하면 팀원이 합칠 수 있습니다.")
         return RunOutcome(self.run.run_id, self.result_dir, rounds_done)
+
+
+def final_evaluation_hook(trainer: Trainer) -> FinalEvaluationHook | None:
+    """학습기가 주는 최종 평가 훅. 1단계 학습기처럼 없으면 None이고 최종 평가는 예전과 같다."""
+    make_hook = getattr(trainer, "final_evaluation_hook", None)
+    return make_hook() if callable(make_hook) else None
 
 
 def run_experiment(
@@ -452,14 +464,17 @@ def _complete_from_final(
     meta = session.meta
     meta["started_at"] = previous_meta.get("started_at", meta["started_at"])
     meta["resumed"] = [*previous_meta.get("resumed", []), {"rounds": int(final["rounds_done"]), "at": now_iso(), "finalize_only": True}]
-    if missing_result_files(session.result_dir, ("eval.csv", "eval_deals.csv.gz")):
-        recorder = CsvRecorder(session.log_dir, truncate_after=int(final["rounds_done"]))
-        try:
-            trainer = session.make_trainer(recorder, dependency_checkpoints)
+    recorder = CsvRecorder(session.log_dir, truncate_after=int(final["rounds_done"]))
+    try:
+        trainer = session.make_trainer(recorder, dependency_checkpoints)
+        # 2단계 학습기는 최종 평가 훅의 결과 파일(phase.csv 등)도 최종 평가의 일부로 본다.
+        hook = final_evaluation_hook(trainer)
+        required = ("eval.csv", "eval_deals.csv.gz", *(hook.result_files if hook is not None else ()))
+        if missing_result_files(session.result_dir, required):
             trainer.load(session.store.final_dir(run_id))
             session.final_evaluation(trainer)
-        finally:
-            recorder.close()
+    finally:
+        recorder.close()
     return session.finish(int(final["rounds_done"]), float(final["train_seconds"]))
 
 

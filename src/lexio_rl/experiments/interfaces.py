@@ -71,6 +71,23 @@ class Trainer(Protocol):
 TrainerFactory = Callable[[TrainingContext], Trainer]
 
 
+class FinalEvaluationHook(Protocol):
+    """2단계 학습기가 `final_evaluation_hook()`으로 주는 최종 평가 훅 (스펙 5, 선택).
+
+    실행기는 최종 평가 때 `observe`를 평가 하네스의 결정 관찰기로 넘기고(D-97), 평가가 끝나면
+    `write(결과 폴더)`를 부른다. `result_files`는 훅이 쓰는 파일 이름으로, 최종 체크포인트만 남은
+    실행을 마무리할 때 빠진 파일이 있는지 보는 데 쓴다. 훅은 최종 평가마다 새로 만든다.
+    """
+
+    result_files: tuple[str, ...]
+
+    def observe(self, record: Any) -> None:
+        ...
+
+    def write(self, directory: Path) -> None:
+        ...
+
+
 @dataclass(frozen=True)
 class EvalSummary:
     """평가 상대 하나에 대한 요약. 스펙 2 하네스의 EvaluationMetrics와 같은 값을 담는다."""

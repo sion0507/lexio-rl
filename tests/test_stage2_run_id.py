@@ -53,23 +53,49 @@ def interrupted_then_resumed(repo, monkeypatch, full_id, resume_id, trainer_name
     return repo.root / "runs" / "quick"
 
 
-def test_s2_b1_quick_run_resumes_exactly(repo, monkeypatch):
+ORACLE_ID = "SMOKE-s2-oracle-t-s1"
+
+
+def stage2_repo(repo, names):
+    """Write the small base config and stage-2 smoke configs pointing at this test's Oracle run."""
     repo.write("configs/mc-q-smoke.toml", small_base())
-    for name in ("s2-b1-continuous", "s2-b1-resumed"):
-        repo.write(f"configs/{name}.toml", stage2_config("s2-b1-smoke"))
+    repo.write("configs/s2-oracle-t.toml",
+               stage2_config("s2-oracle-smoke").replace("SMOKE-s2-oracle-smoke-s1", ORACLE_ID))
+    for name, source in names.items():
+        repo.write(f"configs/{name}.toml", stage2_config(source).replace("SMOKE-s2-oracle-smoke-s1", ORACLE_ID))
+
+
+def test_s2_oracle_then_b1_quick_runs_write_phase_and_resume_exactly(repo, monkeypatch):
+    stage2_repo(repo, {"s2-b1-continuous": "s2-b1-smoke", "s2-b1-resumed": "s2-b1-smoke"})
     full_id, resume_id = "SMOKE-s2-b1-continuous-s3", "SMOKE-s2-b1-resumed-s3"
     repo.write_runs([
-        (full_id, "SMOKE", "s2-b1-continuous", 3, "", ""),
-        (resume_id, "SMOKE", "s2-b1-resumed", 3, "", ""),
+        (ORACLE_ID, "SMOKE", "s2-oracle-t", 1, "", ""),
+        (full_id, "SMOKE", "s2-b1-continuous", 3, "", ORACLE_ID),
+        (resume_id, "SMOKE", "s2-b1-resumed", 3, "", ORACLE_ID),
     ])
-    quick = interrupted_then_resumed(repo, monkeypatch, full_id, resume_id)
+    # Without the Oracle reference checkpoint the B1 run stops and names what is needed first.
+    code, output, err = repo.cli("run", full_id, "--quick")
+    assert code != 0 and ORACLE_ID in output + err
+    assert not (repo.root / "runs" / "quick" / full_id / "curve.csv").exists()
 
+    code, _, err = repo.cli("run", ORACLE_ID, "--quick")
+    assert code == 0, err
+    quick = repo.root / "runs" / "quick"
+    oracle_phase = csv_rows(quick / ORACLE_ID / "phase.csv")
+    assert len(oracle_phase) == 3 * 40
+    assert all(row["agent"] == "MC Q-Oracle" for row in oracle_phase)
+    assert all(float(row["oracle_agreement"]) == 1.0 for row in oracle_phase if int(row["decisions"]))
+
+    quick = interrupted_then_resumed(repo, monkeypatch, full_id, resume_id)
     for run_id in (full_id, resume_id):
         folder = quick / run_id
-        assert {"meta.json", "curve.csv", "eval.csv", "eval_deals.csv.gz"} <= {p.name for p in folder.iterdir()}
+        assert {"meta.json", "curve.csv", "eval.csv", "eval_deals.csv.gz", "phase.csv"} <= {
+            p.name for p in folder.iterdir()}
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         assert meta["status"] == "finished" and meta["config"]["trainer_options"]["belief_level"] == "b1"
     assert not (repo.root / "results").exists()      # quick results never enter results/ (D-65)
+    # Quick checkpoints live apart from official ones, so they never satisfy official dependencies.
+    assert not (repo.root / "checkpoints").exists()
 
     snapshots = [torch.load(quick / "checkpoints" / run_id / "final" / "mc_q.pt", weights_only=True)
                  for run_id in (full_id, resume_id)]
@@ -78,3 +104,27 @@ def test_s2_b1_quick_run_resumes_exactly(repo, monkeypatch):
     summaries = csv_rows(quick / resume_id / "eval.csv")
     assert {row["opponent"] for row in summaries} == {"Random", "Greedy", "Smart"}
     assert all(row["agent"] == "MC Q-B1" for row in summaries)
+    phase = csv_rows(quick / resume_id / "phase.csv")
+    assert phase == csv_rows(quick / full_id / "phase.csv")
+    assert [row["opponent"] for row in phase[::40]] == ["Random", "Greedy", "Smart"]
+    decisions = sum(int(row["decisions"]) for row in phase)
+    import gzip
+    with gzip.open(quick / resume_id / "eval_deals.csv.gz", "rt", encoding="utf-8", newline="") as file:
+        assert decisions == sum(int(row["decision_count"]) for row in csv.DictReader(file))
+
+
+def test_finalize_only_rewrites_a_missing_phase_file(repo, monkeypatch):
+    stage2_repo(repo, {})
+    repo.write_runs([(ORACLE_ID, "SMOKE", "s2-oracle-t", 1, "", "")])
+    code, _, err = repo.cli("run", ORACLE_ID, "--quick")
+    assert code == 0, err
+    folder = repo.root / "runs" / "quick" / ORACLE_ID
+    expected = csv_rows(folder / "phase.csv")
+    (folder / "phase.csv").unlink()
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    meta["status"] = "running"
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    code, output, err = repo.cli("run", ORACLE_ID, "--quick")
+    assert code == 0, err
+    assert "마무리만" in output
+    assert csv_rows(folder / "phase.csv") == expected

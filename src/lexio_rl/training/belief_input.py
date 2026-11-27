@@ -17,7 +17,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from lexio_rl.belief import B1_DIM, b1_features
+from lexio_rl.belief import B1_DIM, ORACLE_DIM, b1_features, oracle_features
 from lexio_rl.environment import LexioEnv, Observation, PublicHistory
 from .network import encode_observation
 
@@ -26,8 +26,9 @@ EncodedState = tuple[Tensor, Tensor]
 BELIEF_OPTION = "belief_level"
 NONE = "none"
 B1 = "b1"
-BELIEF_LEVELS = (NONE, B1)
-LEVEL_LABELS = {B1: "B1"}
+ORACLE = "oracle"
+BELIEF_LEVELS = (NONE, B1, ORACLE)
+LEVEL_LABELS = {B1: "B1", ORACLE: "Oracle"}
 
 
 def belief_level(options: Mapping[str, Any]) -> str:
@@ -56,7 +57,7 @@ class StateEncoder:
 
     @property
     def dim(self) -> int:
-        return {NONE: 0, B1: B1_DIM}[self.level]
+        return {NONE: 0, B1: B1_DIM, ORACLE: ORACLE_DIM}[self.level]
 
     @property
     def wants_public_history(self) -> bool:
@@ -64,7 +65,8 @@ class StateEncoder:
 
     @property
     def privileged(self) -> bool:
-        return False
+        """Oracle reads the actual opponent hands (D-17); no other level ever does (D-04)."""
+        return self.level == ORACLE
 
     def encode(
         self,
@@ -75,9 +77,14 @@ class StateEncoder:
         hand, public = encode_observation(observation)
         if self.level == NONE:
             return hand, public
-        if public_history is None:
-            raise ValueError(f"Belief level {self.level} needs the round's public history")
-        features = b1_features(observation, public_history)
+        if self.level == ORACLE:
+            if true_hands is None:
+                raise ValueError("The Oracle level needs the actual hands")
+            features = oracle_features(observation, true_hands)
+        else:
+            if public_history is None:
+                raise ValueError(f"Belief level {self.level} needs the round's public history")
+            features = b1_features(observation, public_history)
         return hand, torch.cat((public, torch.from_numpy(np.ascontiguousarray(features))))
 
     def encode_env(self, observation: Observation, env: LexioEnv) -> EncodedState:
