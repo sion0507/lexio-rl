@@ -1,0 +1,26 @@
+# 2단계 S2-B0 빠른 확인 (스펙 5-5 #45): 설치와 결과 형식 확인용이고 연구 설정이 아님.
+# 1단계 B0 실행(선행 실행)의 최종 정책을 고정하고 probe만 학습한 뒤 같은 평가를 다시 돌림 (D-104).
+# total_rounds는 probing 자기대국 라운드 수. 평가 설정은 B0 실행과 같게 둠(mc-q-smoke).
+trainer = "b0_probe"
+num_players = 3
+total_rounds = 100
+eval_interval = 50
+
+[evaluation]
+opponents = ["Random", "Greedy", "Smart"]
+curve_deals = 2
+final_deals = 10
+
+[trainer_options]
+oracle_reference = "SMOKE-s2-oracle-smoke-s1"
+belief_selfplay_deals = 2
+probe_learning_rate = 0.001
+probe_batch_size = 16
+probe_buffer_capacity = 256
+probe_updates_per_round = 1
+
+[quick]
+total_rounds = 2
+eval_interval = 1
+curve_deals = 1
+final_deals = 1

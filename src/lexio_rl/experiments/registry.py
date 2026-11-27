@@ -27,6 +27,8 @@ TRAINERS: dict[str, str | TrainerFactory] = {
     "ppo": "lexio_rl.training.ppo:PPOTrainer",
     # PPO 최종 체크포인트를 샘플링으로 평가만 하는 실행 줄용 (보조 결과, D-85·D-89)
     "ppo_sample": "lexio_rl.training.ppo:PPOSampleEvaluator",
+    # S2-B0: 1단계 B0 정책을 고정하고 probe만 학습한 뒤 같은 평가를 다시 돌림 (스펙 5-5, D-104)
+    "b0_probe": "lexio_rl.training.b0_probe:B0ProbeTrainer",
 }
 
 # 학습기 이름 → [trainer_options] 검사 함수 "모듈:이름" (D-75).
@@ -34,6 +36,7 @@ TRAINERS: dict[str, str | TrainerFactory] = {
 # 학습을 시작하기 전에 알려 준다. 검사 함수는 옵션 dict를 받아 문제가 있으면 ValueError를 낸다.
 TRAINER_OPTION_CHECKS: dict[str, str | Callable[[dict[str, Any]], None]] = {
     "ppo": "lexio_rl.training.ppo:check_options",
+    "b0_probe": "lexio_rl.training.b0_probe:check_options",
 }
 
 OPPONENTS: dict[str, str | AgentFactory] = {

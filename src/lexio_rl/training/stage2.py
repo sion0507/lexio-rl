@@ -30,6 +30,7 @@ ORACLE_REFERENCE_OPTION = "oracle_reference"
 REFERENCE_CHECKPOINTS = ("mc_q.pt", "sarsa.pt", "q_learning.pt")
 PHASE_FILE = "phase.csv"
 BELIEF_FILE = "belief.csv"
+PROBE_FILE = "probe.csv"           # S2-B0: same columns as belief.csv, source b0_probe (D-104)
 SMART = "Smart"
 SELFPLAY_DEALS_OPTION = "belief_selfplay_deals"
 
@@ -126,6 +127,7 @@ class Stage2EvaluationHook:
         agent_factory: Callable[[], Any] | None = None,
         num_players: int = 3,
         selfplay_deals: int | None = None,
+        belief_file: str = BELIEF_FILE,
     ) -> None:
         self.phase = PhaseObserver(reference)
         self.accuracy = BeliefAccuracy(belief_sources) if belief_sources else None
@@ -134,7 +136,8 @@ class Stage2EvaluationHook:
         self.agent_factory = agent_factory
         self.num_players = num_players
         self.selfplay_deals = selfplay_deals
-        self.result_files: tuple[str, ...] = (PHASE_FILE,) + ((BELIEF_FILE,) if self.accuracy else ())
+        self.belief_file = belief_file
+        self.result_files: tuple[str, ...] = (PHASE_FILE,) + ((belief_file,) if self.accuracy else ())
 
     def observe(self, record: DecisionRecord) -> None:
         self.phase(record)
@@ -154,4 +157,4 @@ class Stage2EvaluationHook:
         with tempfile.TemporaryDirectory() as scratch:
             evaluate(self.agent_factory, [self.agent_factory], scratch, num_players=self.num_players,
                      num_deals=self.selfplay_deals, observer=lambda record: self._add("selfplay", record))
-        self.accuracy.write(directory / BELIEF_FILE)
+        self.accuracy.write(directory / self.belief_file)

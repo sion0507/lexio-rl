@@ -194,3 +194,67 @@ def test_s2_oracle_quick_run_resumes_exactly(repo, monkeypatch):
     assert csv_rows(quick / resume_id / "curve.csv") == csv_rows(quick / full_id / "curve.csv")
     assert csv_rows(quick / resume_id / "phase.csv") == csv_rows(quick / full_id / "phase.csv")
     assert not (quick / resume_id / "belief.csv").exists()
+
+
+def test_s2_b0_quick_run_reevaluates_b0_unchanged_and_resumes_exactly(repo, monkeypatch):
+    import hashlib
+    from lexio_rl.training.b0_probe import B0ProbeTrainer
+
+    stage2_repo(repo, {})
+    b0_id = "SMOKE-mc-q-b0-s7"
+    repo.write("configs/mc-q-b0.toml", small_base())
+    for name in ("s2-b0-continuous", "s2-b0-resumed"):
+        config = stage2_config("s2-b0-smoke").replace("SMOKE-s2-oracle-smoke-s1", ORACLE_ID)
+        config = config.replace("[quick]\ntotal_rounds = 2\neval_interval = 1", "[quick]\ntotal_rounds = 4\neval_interval = 2")
+        assert "total_rounds = 4" in config
+        repo.write(f"configs/{name}.toml", config)
+    full_id, resume_id = "SMOKE-s2-b0-continuous-s7", "SMOKE-s2-b0-resumed-s7"
+    deps = f"{b0_id};{ORACLE_ID}"
+    repo.write_runs([
+        (b0_id, "SMOKE", "mc-q-b0", 7, "", ""),
+        (ORACLE_ID, "SMOKE", "s2-oracle-t", 1, "", ""),
+        (full_id, "SMOKE", "s2-b0-continuous", 7, "", deps),
+        (resume_id, "SMOKE", "s2-b0-resumed", 7, "", deps),
+    ])
+    code, _, err = repo.cli("run", b0_id, "--quick")
+    assert code == 0, err
+    # Without the Oracle reference the S2-B0 run stops before doing anything.
+    code, output, err = repo.cli("run", full_id, "--quick")
+    assert code != 0 and ORACLE_ID in output + err
+    code, _, err = repo.cli("run", ORACLE_ID, "--quick")
+    assert code == 0, err
+
+    quick = repo.root / "runs" / "quick"
+
+    def hashes(folder):
+        return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in sorted(folder.rglob("*")) if p.is_file() and "logs" not in p.parts}
+
+    stage1_before = hashes(quick / b0_id), hashes(quick / "checkpoints" / b0_id)
+    quick = interrupted_then_resumed(repo, monkeypatch, full_id, resume_id,
+                                     trainer_name="b0_probe", trainer_cls=B0ProbeTrainer)
+    assert (hashes(quick / b0_id), hashes(quick / "checkpoints" / b0_id)) == stage1_before
+
+    for run_id in (full_id, resume_id):
+        files = {p.name for p in (quick / run_id).iterdir()}
+        assert {"meta.json", "curve.csv", "eval.csv", "eval_deals.csv.gz", "phase.csv", "probe.csv"} <= files
+        assert "belief.csv" not in files
+    snapshots = [torch.load(quick / "checkpoints" / run_id / "final" / "b0_probe.pt", weights_only=True)
+                 for run_id in (full_id, resume_id)]
+    equal_nested(*snapshots)
+    for name in ("curve.csv", "phase.csv", "probe.csv"):
+        assert csv_rows(quick / resume_id / name) == csv_rows(quick / full_id / name)
+
+    def without_time(rows):
+        return [{k: v for k, v in row.items() if "time" not in k} for row in rows]
+
+    import gzip
+    def deals(run_id):
+        with gzip.open(quick / run_id / "eval_deals.csv.gz", "rt", encoding="utf-8", newline="") as file:
+            return list(csv.DictReader(file))
+
+    # Same frozen policy, same deals and seats: the stage-1 evaluation repeats exactly.
+    assert without_time(csv_rows(quick / resume_id / "eval.csv")) == without_time(csv_rows(quick / b0_id / "eval.csv"))
+    assert without_time(deals(resume_id)) == without_time(deals(b0_id))
+    probe = csv_rows(quick / resume_id / "probe.csv")
+    assert {row["source"] for row in probe} == {"b0_probe"} and all(row["agent"] == "MC Q" for row in probe)
