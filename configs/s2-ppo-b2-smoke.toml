@@ -1,0 +1,10 @@
+# 2단계 PPO B2 빠른 확인 (스펙 5-7 #47): 설치와 결과 형식 확인용이고 연구 설정이 아님.
+# 분류 모델은 PPO 옵티마이저 스텝마다 한 번 업데이트함 (D-109). 연구 값과 워밍업(Q-15)은 #48에서 정함.
+extends = "s2-ppo-b1-smoke"
+
+[trainer_options]
+belief_level = "b2"
+belief_learning_rate = 0.001
+belief_batch_size = 16
+belief_buffer_capacity = 256
+belief_warmup_rounds = 0

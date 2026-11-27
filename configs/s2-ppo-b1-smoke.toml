@@ -1,0 +1,8 @@
+# 2단계 PPO B1 빠른 확인 (스펙 5-7 #47): 설치와 결과 형식 확인용이고 연구 설정이 아님.
+# 정식 2단계 설정 파일은 기본 정책(PPO, D-105) 설정을 복사해 만듦(#48).
+extends = "ppo-smoke"
+
+[trainer_options]
+belief_level = "b1"
+oracle_reference = "SMOKE-s2-ppo-oracle-smoke-s1"
+belief_selfplay_deals = 2       # belief.csv 자기대국 맥락: 평가 분배 앞쪽 2개 × 좌석 회전 (D-102)

@@ -12,6 +12,9 @@ SMOKE-s2-oracle-smoke-s1,SMOKE,s2-oracle-smoke,1,,대기,,Spec 5-3 Oracle smoke 
 SMOKE-s2-b1-smoke-s0,SMOKE,s2-b1-smoke,0,,대기,SMOKE-s2-oracle-smoke-s1,Spec 5-2 belief B1 smoke only (development; not a research setting)
 SMOKE-s2-b2-smoke-s0,SMOKE,s2-b2-smoke,0,,대기,SMOKE-s2-oracle-smoke-s1,Spec 5-4 belief B2 smoke only (development; not a research setting)
 SMOKE-s2-b0-smoke-s0,SMOKE,s2-b0-smoke,0,,대기,SMOKE-mc-q-smoke-s0;SMOKE-s2-oracle-smoke-s1,Spec 5-5 B0 probing smoke only; B0 = the MC Q smoke run (development; not a research setting)
+SMOKE-s2-ppo-oracle-smoke-s1,SMOKE,s2-ppo-oracle-smoke,1,,대기,,Spec 5-7 PPO Oracle smoke only; seed 1 is the Oracle agreement reference of the other PPO stage-2 smoke rows
+SMOKE-s2-ppo-b1-smoke-s0,SMOKE,s2-ppo-b1-smoke,0,,대기,SMOKE-s2-ppo-oracle-smoke-s1,Spec 5-7 PPO belief B1 smoke only (development; not a research setting)
+SMOKE-s2-ppo-b2-smoke-s0,SMOKE,s2-ppo-b2-smoke,0,,대기,SMOKE-s2-ppo-oracle-smoke-s1,Spec 5-7 PPO belief B2 smoke only (development; not a research setting)
 S1-PPO-ppo-ent000-screen-s0,S1-PPO,ppo-ent000-screen,0,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
 S1-PPO-ppo-ent000-screen-s1,S1-PPO,ppo-ent000-screen,1,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
 S1-PPO-ppo-ent001-screen-s0,S1-PPO,ppo-ent001-screen,0,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
