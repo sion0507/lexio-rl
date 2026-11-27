@@ -65,7 +65,7 @@ class PhaseObserver:
     passing is illegal), the rate of plays containing a 1 or a 2, and agreement
     with ``reference`` (blank without a reference). ``one_two_when_legal_rate`` is
     the rate of 1/2 plays among the decisions where some legal combination held a
-    1 or a 2 (``one_two_legal_decisions``, D-103). Cells without decisions keep
+    1 or a 2 (``one_two_legal_decisions``, D-106). Cells without decisions keep
     their row with zero decisions and blank rates.
     """
 

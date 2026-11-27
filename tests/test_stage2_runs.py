@@ -1,4 +1,4 @@
-"""Spec 5-5 (#45): the run list check that keeps an S2-B0 run in line with its B0 run (D-104)."""
+"""Spec 5-5 (#45): the run list check that keeps an S2-B0 run in line with its B0 run (D-107)."""
 from pathlib import Path
 
 import pytest

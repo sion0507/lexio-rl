@@ -1,4 +1,4 @@
-"""2단계 이름 상수: belief 수준, 결과 파일, belief 출처, 옵션 (D-99~D-105).
+"""2단계 이름 상수: belief 수준, 결과 파일, belief 출처, 옵션 (D-99~D-102, D-106~D-108).
 
 학습기(torch)와 합치기(torch 없음)가 같은 이름을 쓰도록 한곳에 모은다.
 이 모듈은 아무것도 불러오지 않으므로 torch가 없는 CI에서도 합치기가 쓸 수 있다.
@@ -16,7 +16,7 @@ B2 = "b2"
 ORACLE = "oracle"
 BELIEF_LEVELS = (NONE, B1, B2, ORACLE)
 
-# S2-B0는 belief_level이 아니라 이 학습기로 정함 (D-104)
+# S2-B0는 belief_level이 아니라 이 학습기로 정함 (D-107)
 B0_PROBE_TRAINER = "b0_probe"
 
 # 표에 쓰는 수준 이름
@@ -24,7 +24,7 @@ LEVEL_B0 = "B0"
 LEVEL_LABELS = {B1: "B1", B2: "B2", ORACLE: "Oracle"}
 LEVELS = (LEVEL_B0, LEVEL_LABELS[B1], LEVEL_LABELS[B2], LEVEL_LABELS[ORACLE])
 
-# 최종 평가 훅이 결과 폴더에 더 쓰는 파일 (D-100~D-104)
+# 최종 평가 훅이 결과 폴더에 더 쓰는 파일 (D-100~D-102, D-107)
 PHASE_FILE = "phase.csv"
 BELIEF_FILE = "belief.csv"
 PROBE_FILE = "probe.csv"           # S2-B0: belief.csv와 같은 열, 출처 b0_probe
@@ -46,11 +46,11 @@ BELIEF_FILE_COLUMNS = (   # belief.csv, probe.csv
     "decisions", "tile_log_likelihood", "count_error",
 )
 
-# belief.csv·probe.csv의 출처 (D-102, D-104)
+# belief.csv·probe.csv의 출처 (D-102, D-107)
 B0_PROBE_SOURCE = "b0_probe"
 B1_BASELINE_SOURCE = "b1_baseline"
 B2_CLASSIFIER_SOURCE = "b2_classifier"
-# 국면 표의 칸별 belief 정확도에 쓰는 그 수준 자신의 출처 (D-105)
+# 국면 표의 칸별 belief 정확도에 쓰는 그 수준 자신의 출처 (D-108)
 OWN_SOURCE = {LEVEL_B0: B0_PROBE_SOURCE, LEVEL_LABELS[B1]: B1_BASELINE_SOURCE,
               LEVEL_LABELS[B2]: B2_CLASSIFIER_SOURCE}
 

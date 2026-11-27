@@ -1,4 +1,4 @@
-"""B0 probing: the ``S2-B0`` run (Spec 5-5 #45, D-48, D-50, D-104).
+"""B0 probing: the ``S2-B0`` run (Spec 5-5 #45, D-48, D-50, D-107).
 
 The stage-1 B0 policy is rebuilt with its own trainer from its final checkpoint and stays
 frozen. A linear probe on its state embedding learns per-tile owner probabilities from

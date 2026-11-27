@@ -1,4 +1,4 @@
-"""2단계 실행 목록 검사: S2-B0 실행이 재평가하는 1단계 B0 실행과 맞는지 (D-104).
+"""2단계 실행 목록 검사: S2-B0 실행이 재평가하는 1단계 B0 실행과 맞는지 (D-107).
 
 S2-B0는 B0 정책을 고정하고 같은 평가를 다시 돌려 `eval.csv`가 1단계 평가와 같아야 한다.
 그래서 목록을 읽는 모든 명령이 (설정 파일 검사와 함께) 학습 시작 전에 아래를 확인한다.
@@ -58,4 +58,4 @@ def check_b0_probe_runs(runs: Sequence[RunSpec], configs_dir: Path) -> None:
                         "재평가가 1단계 평가와 같으려면 같게 둡니다"
                     )
     if problems:
-        raise ConfigError("S2-B0 실행이 B0 실행과 맞지 않습니다 (D-104):\n  - " + "\n  - ".join(problems))
+        raise ConfigError("S2-B0 실행이 B0 실행과 맞지 않습니다 (D-107):\n  - " + "\n  - ".join(problems))

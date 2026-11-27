@@ -27,7 +27,7 @@ TRAINERS: dict[str, str | TrainerFactory] = {
     "ppo": "lexio_rl.training.ppo:PPOTrainer",
     # PPO 최종 체크포인트를 샘플링으로 평가만 하는 실행 줄용 (보조 결과, D-85·D-89)
     "ppo_sample": "lexio_rl.training.ppo:PPOSampleEvaluator",
-    # S2-B0: 1단계 B0 정책을 고정하고 probe만 학습한 뒤 같은 평가를 다시 돌림 (스펙 5-5, D-104)
+    # S2-B0: 1단계 B0 정책을 고정하고 probe만 학습한 뒤 같은 평가를 다시 돌림 (스펙 5-5, D-107)
     "b0_probe": "lexio_rl.training.b0_probe:B0ProbeTrainer",
 }
 

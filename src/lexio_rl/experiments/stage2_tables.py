@@ -1,4 +1,4 @@
-"""2단계 합치기 표 (스펙 5-6 #46, 05-experiments.md 분석 2, D-46, D-105).
+"""2단계 합치기 표 (스펙 5-6 #46, 05-experiments.md 분석 2, D-46, D-108).
 
 `aggregate`가 읽은 정식 결과 중 2단계 실행(실험 이름이 `S2-`로 시작하고 belief 수준이 B0·B1·B2·Oracle)만
 골라 아래 표를 만든다. 2단계 실행이 하나도 없으면 아무 파일도 쓰지 않는다 (1단계 합치기 결과는 그대로).
@@ -83,7 +83,7 @@ def _eval_score(result: RunResult, opponent: str, column: str = "mean_score") ->
     return None if row is None else float(row[column])
 
 
-# ---------------------------------------------------------------- 차이 구간 (D-105)
+# ---------------------------------------------------------------- 차이 구간 (D-108)
 
 
 @dataclass(frozen=True)
@@ -105,7 +105,7 @@ class Difference:
 
 
 def welch_difference(a: Sequence[float], b: Sequence[float]) -> Difference:
-    """mean(a) − mean(b)와 Welch t 95% 구간. 자유도가 소수면 내림한 정수의 t값을 씀(보수적, D-105).
+    """mean(a) − mean(b)와 Welch t 95% 구간. 자유도가 소수면 내림한 정수의 t값을 씀(보수적, D-108).
     어느 그룹이든 시드가 1개면 구간 없음."""
     estimate = mean(a) - mean(b)
     if len(a) < 2 or len(b) < 2:

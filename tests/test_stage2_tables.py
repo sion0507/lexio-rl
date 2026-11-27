@@ -1,4 +1,4 @@
-"""Spec 5-6 (#46): stage-2 tables from hand-made result folders (D-46, D-105)."""
+"""Spec 5-6 (#46): stage-2 tables from hand-made result folders (D-46, D-108)."""
 import csv
 import gzip
 import json
