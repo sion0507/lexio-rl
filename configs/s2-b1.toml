@@ -1,0 +1,7 @@
+# 2단계 S2-B1 정식 설정 (#48, D-110): 기본 정책(PPO ppo-ent005-main, D-105) 설정 + belief 수준만 다름.
+extends = "ppo-ent005-main"
+
+[trainer_options]
+belief_level = "b1"
+oracle_reference = "S2-Oracle-s2-oracle-s200"
+belief_selfplay_deals = 300     # belief.csv 자기대국 맥락: 평가 분배 앞쪽 300개 × 좌석 회전 (D-102)

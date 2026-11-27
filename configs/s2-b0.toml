@@ -1,0 +1,14 @@
+# 2단계 S2-B0 정식 설정 (#48, D-107, D-110): 1단계 B0(S1-PPO ppo-ent005-main, 같은 시드)를 고정하고 선형 probe만 학습.
+# total_rounds는 probing 자기대국 라운드 수. 인원·평가 설정은 B0 실행과 같게 둠(s1-base).
+extends = "s1-base"
+trainer = "b0_probe"
+total_rounds = 7500
+eval_interval = 2500
+
+[trainer_options]
+oracle_reference = "S2-Oracle-s2-oracle-s200"
+belief_selfplay_deals = 300
+probe_learning_rate = 0.001
+probe_batch_size = 256
+probe_buffer_capacity = 50000
+probe_updates_per_round = 4

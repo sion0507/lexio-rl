@@ -1,0 +1,8 @@
+# 2단계 B2 공통 값 (#48, D-110): 분류 모델 학습률·배치·버퍼. 워밍업(Q-15)은 단기 비교 뒤 s2-b2.toml에서 정함.
+extends = "s2-b1"
+
+[trainer_options]
+belief_level = "b2"
+belief_learning_rate = 0.001
+belief_batch_size = 256
+belief_buffer_capacity = 50000    # 결정 수 기준 FIFO
