@@ -1,0 +1,17 @@
+# 1단계 본 실험 PPO 보조 결과: 최종 체크포인트의 샘플링 평가만 함(D-89, D-96).
+# 실행 줄의 depends_on에 PPO 본 실험 실행을 적음. 평가 크기는 본 실험(s1-base)과 같음.
+trainer = "ppo_sample"
+num_players = 3
+total_rounds = 0          # 평가만 함
+eval_interval = 1         # 학습이 없어 쓰지 않지만 필수 값
+
+[evaluation]
+opponents = ["Random", "Greedy", "Smart"]
+curve_deals = 300
+final_deals = 3334
+
+[quick]
+total_rounds = 0
+eval_interval = 1
+curve_deals = 1
+final_deals = 1

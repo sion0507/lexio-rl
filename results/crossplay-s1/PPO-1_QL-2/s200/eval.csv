@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+PPO-argmax,Q-learning,10002,0.29164167166566685,10.166157483178223,0.40011997600479904,0.001840572239357975

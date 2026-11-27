@@ -1,0 +1,16 @@
+{
+  "focal_run": "S1-PPO-ppo-ent005-main-s201",
+  "opponent_run": "S1-SARSA-sarsa-v3-main-s201",
+  "focal_run_commit": "7e88536be54a7d2982c1ad96ea4978b74a9e8924",
+  "opponent_run_commit": "7e88536be54a7d2982c1ad96ea4978b74a9e8924",
+  "seats": {
+    "focal": 1,
+    "opponent": 2
+  },
+  "num_deals": 3334,
+  "device": "cuda",
+  "script_git": {
+    "commit": "9513edd617d8e1eb32dbb3e4582437cad176d5fe",
+    "dirty_paths": []
+  }
+}

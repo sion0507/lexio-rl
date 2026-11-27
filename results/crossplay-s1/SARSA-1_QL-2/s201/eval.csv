@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+SARSA,Q-learning,10002,0.35552889422115574,10.915600938860107,0.3822235552889422,0.0018375543227616925

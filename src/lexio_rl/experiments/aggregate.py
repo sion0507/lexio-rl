@@ -26,7 +26,7 @@ import math
 import re
 import sys
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean, stdev
@@ -74,6 +74,21 @@ def confidence_interval(values: Sequence[float]) -> Interval:
         return Interval(1, float(values[0]), None, None)
     s = stdev(values)
     return Interval(n, mean(values), s, t_critical(n - 1) * s / math.sqrt(n))
+
+
+def select_base_policy(means: Mapping[str, float], delta: float, cost_order: Sequence[str]) -> tuple[str, list[str]]:
+    """기본 정책 선정 (D-35): 주 지표 평균이 가장 높은 방법 대비 δ 안에 드는 후보 중 비용 순서가 가장 앞인 방법.
+
+    "δ 안"은 (최고 평균 − 그 방법의 평균) ≤ δ. `cost_order`는 계산 비용이 낮은 순.
+    (고른 방법, 비용 순서대로 늘어놓은 후보 목록)을 돌려준다.
+    """
+    if len(set(cost_order)) != len(cost_order) or set(means) != set(cost_order):
+        raise ValueError("평균을 낸 방법과 비용 순서의 방법이 같아야 합니다")
+    if not means or not delta >= 0:
+        raise ValueError("방법이 하나 이상이고 δ ≥ 0이어야 합니다")
+    best = max(means.values())
+    candidates = [method for method in cost_order if best - means[method] <= delta]
+    return candidates[0], candidates
 
 
 @dataclass(frozen=True)

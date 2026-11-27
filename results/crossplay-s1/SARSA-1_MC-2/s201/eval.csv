@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+SARSA,MC Q,10002,1.045390921815637,10.760528865063204,0.4314137172565487,0.0018185881350336569

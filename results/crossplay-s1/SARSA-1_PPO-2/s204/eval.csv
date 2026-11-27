@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+SARSA,PPO-argmax,10002,-0.06768646270745851,11.589566601718616,0.356628674265147,0.0018546039864000639

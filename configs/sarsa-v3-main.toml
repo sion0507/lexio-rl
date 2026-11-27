@@ -1,0 +1,2 @@
+# 1단계 본 실험 (D-93 최종 설정, D-96): sarsa-v3-confirm과 같은 설정(30,000라운드)
+extends = "sarsa-v3-confirm"
