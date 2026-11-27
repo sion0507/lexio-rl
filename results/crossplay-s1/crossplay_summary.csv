@@ -1,13 +1,13 @@
 focal,opponent,seats,n_seeds,mean_score,ci95_low,ci95_high,win_rate
-PPO,MC,focal 1 + opponent 2,3,1.0136,0.1897,1.8375,0.4540
-PPO,SARSA,focal 1 + opponent 2,3,0.0369,-0.7498,0.8236,0.3573
-PPO,QL,focal 1 + opponent 2,3,0.2620,-0.5609,1.0849,0.3983
-MC,PPO,focal 1 + opponent 2,3,-0.6866,-1.9830,0.6099,0.2270
-MC,SARSA,focal 1 + opponent 2,3,-0.7568,-1.5631,0.0495,0.2497
-MC,QL,focal 1 + opponent 2,3,-0.7367,-0.9694,-0.5039,0.2794
-SARSA,PPO,focal 1 + opponent 2,3,0.0302,-1.2443,1.3046,0.3136
-SARSA,MC,focal 1 + opponent 2,3,0.9139,0.2766,1.5511,0.4285
-SARSA,QL,focal 1 + opponent 2,3,0.2853,0.0344,0.5363,0.3790
-QL,PPO,focal 1 + opponent 2,3,-0.0449,-1.0631,0.9734,0.2806
-QL,MC,focal 1 + opponent 2,3,0.5884,0.5322,0.6447,0.3846
-QL,SARSA,focal 1 + opponent 2,3,-0.0809,-0.3613,0.1996,0.2971
+PPO,MC,focal 1 + opponent 2,5,1.2222,0.4562,1.9883,0.4664
+PPO,SARSA,focal 1 + opponent 2,5,0.2241,-0.1985,0.6467,0.3632
+PPO,QL,focal 1 + opponent 2,5,0.1991,-0.1173,0.5155,0.3852
+MC,PPO,focal 1 + opponent 2,5,-0.9247,-1.8066,-0.0427,0.2202
+MC,SARSA,focal 1 + opponent 2,5,-0.8089,-1.5132,-0.1045,0.2500
+MC,QL,focal 1 + opponent 2,5,-0.9381,-1.6495,-0.2266,0.2622
+SARSA,PPO,focal 1 + opponent 2,5,-0.0363,-0.5044,0.4318,0.3123
+SARSA,MC,focal 1 + opponent 2,5,1.0933,-0.0737,2.2603,0.4376
+SARSA,QL,focal 1 + opponent 2,5,0.1130,-0.2210,0.4469,0.3627
+QL,PPO,focal 1 + opponent 2,5,-0.0598,-0.4222,0.3025,0.2910
+QL,MC,focal 1 + opponent 2,5,0.8544,0.0627,1.6462,0.4080
+QL,SARSA,focal 1 + opponent 2,5,0.2070,-0.3729,0.7869,0.3172

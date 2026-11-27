@@ -1,0 +1,20 @@
+{
+  "focal_run": "S1-MC-mcq-v4-main-s203",
+  "opponent_run": "S1-QL-ql-v1-main-s203",
+  "focal_run_commit": "9c6ee26a41067f74021431f76bad34e27a983e3d",
+  "opponent_run_commit": "9c6ee26a41067f74021431f76bad34e27a983e3d",
+  "seats": {
+    "focal": 1,
+    "opponent": 2
+  },
+  "num_deals": 3334,
+  "device": "cuda",
+  "script_git": {
+    "commit": "cf4d8576c5f8b5afa3f67ec4212e57d2552fc8b3",
+    "dirty_paths": [
+      "docs/decisions.md",
+      "docs/spec/05-experiments.md",
+      "scripts/crossplay.py"
+    ]
+  }
+}
