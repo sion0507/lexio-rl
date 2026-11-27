@@ -85,7 +85,9 @@ class FakeEvaluator:
         *,
         num_players: int,
         num_deals: int,
+        observer=None,
     ) -> list[EvalSummary]:
+        # 대국을 하지 않으므로 결정 관찰기(스펙 5-1)는 한 번도 불리지 않는다.
         agent_name = agent_factory().name
         summaries = []
         deal_rows = []

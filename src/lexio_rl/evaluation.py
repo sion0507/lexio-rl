@@ -13,12 +13,54 @@ from statistics import mean, pstdev
 from time import perf_counter_ns
 
 from .agents import Agent
-from .environment import Action, LexioEnv
+from .environment import Action, LexioEnv, Observation, PublicHistory
 
 DEFAULT_NUM_DEALS = 3_334
 TRAINING_SEED_LIMIT = 1 << 64
 EVALUATION_SEED_BASE = 1 << 256
 AgentFactory = Callable[[], Agent]
+
+
+@dataclass(frozen=True, eq=False)
+class DecisionRecord:
+    """One evaluated-agent decision as a decision observer sees it (Spec 5-1).
+
+    ``true_hands`` are the actual hands in seat order. Observers may read them to
+    compute metrics (phase cells, Oracle agreement, belief accuracy); agents never
+    see this record.
+    """
+
+    deal_id: int
+    seat: int
+    agent: str
+    opponent: str
+    observation: Observation
+    public_history: PublicHistory
+    true_hands: tuple[tuple[int, ...], ...]
+    legal_actions: tuple[Action, ...]
+    action: Action
+
+
+DecisionObserver = Callable[[DecisionRecord], None]
+
+
+def _context_keys(agent: Agent) -> tuple[bool, bool]:
+    """Which extra decision inputs an agent declared: (public history, true hands).
+
+    Agents opt in with ``wants_public_history = True`` (public information only, D-04)
+    or ``privileged = True`` (actual hands; Oracle only). Undeclared agents are called
+    exactly as before with ``select_action(observation, legal_actions, rng)`` (D-63).
+    """
+    return getattr(agent, "wants_public_history", False) is True, getattr(agent, "privileged", False) is True
+
+
+def _decision_context(env: LexioEnv, wants_history: bool, privileged: bool) -> dict[str, object]:
+    context: dict[str, object] = {}
+    if wants_history:
+        context["public_history"] = env.public_history()
+    if privileged:
+        context["true_hands"] = env.true_hands()
+    return context
 
 
 def _nonnegative(value: int, name: str) -> int:
@@ -155,6 +197,7 @@ def _name(agent: Agent) -> str:
 def _matchup(
     agent_factory: AgentFactory, opponent_factory: AgentFactory, num_players: int, num_deals: int,
     schedule: ExperimentalSchedule | None = None,
+    observer: DecisionObserver | None = None,
 ) -> list[DealResult]:
     rows = []
     names = None
@@ -177,24 +220,32 @@ def _matchup(
             names = (agent_name, opponent_name)
             make_rng = agent_rng if schedule is None else schedule.rng
             streams = [make_rng(deal_id, rotation, seat, num_players) for seat in range(num_players)]
+            access = [_context_keys(agent) for agent in agents]
             env = LexioEnv()
             observation = env.reset(num_players, hands=hands)
             decision_count = decision_time_ns = 0
             while True:
                 seat = observation.seat
                 legal_actions = env.legal_actions()
+                # Built before the clock starts: harness bookkeeping is not decision time.
+                context = _decision_context(env, *access[seat])
                 if seat == rotation:
                     start = perf_counter_ns()
-                    action = agents[seat].select_action(observation, legal_actions, streams[seat])
+                    action = agents[seat].select_action(observation, legal_actions, streams[seat], **context)
                     decision_time_ns += perf_counter_ns() - start
                     decision_count += 1
                 else:
-                    action = agents[seat].select_action(observation, legal_actions, streams[seat])
+                    action = agents[seat].select_action(observation, legal_actions, streams[seat], **context)
                 if not isinstance(action, Action) or action not in legal_actions:
                     raise ValueError(
                         f"Agent {_name(agents[seat])!r} returned an illegal action "
                         f"(deal={deal_id}, rotation={rotation}, seat={seat})"
                     )
+                if observer is not None and seat == rotation:
+                    observer(DecisionRecord(
+                        deal_id, rotation, agent_name, opponent_name, observation,
+                        env.public_history(), env.true_hands(), legal_actions, action,
+                    ))
                 result = env.step(action)
                 if result.done:
                     assert result.scores is not None
@@ -226,12 +277,17 @@ def evaluate(
     num_players: int = 3,
     num_deals: int = DEFAULT_NUM_DEALS,
     schedule: ExperimentalSchedule | None = None,
+    observer: DecisionObserver | None = None,
 ) -> tuple[EvaluationMetrics, ...]:
     """Evaluate the prefix of fixed deals against each opponent in supplied order.
 
     Factories create a fresh policy for every seat in every round. Policies must
     use only the supplied RNG for randomness. Cross-play uses two calls with
     the factories exchanged, writing each seat composition to its own folder.
+
+    ``observer`` is called after every evaluated-agent decision with a
+    ``DecisionRecord`` (Spec 5-1). It receives no agent RNG and cannot change
+    the round, so results are identical with or without it.
     """
     num_players = _players(num_players)
     num_deals = _nonnegative(num_deals, "num_deals")
@@ -241,7 +297,7 @@ def evaluate(
     metrics = []
     opponent_names: set[str] = set()
     for opponent_factory in opponent_factories:
-        matchup = _matchup(agent_factory, opponent_factory, num_players, num_deals, schedule)
+        matchup = _matchup(agent_factory, opponent_factory, num_players, num_deals, schedule, observer)
         summary = summarize_deals(matchup)
         if summary.opponent in opponent_names:
             raise ValueError(f"Duplicate opponent name: {summary.opponent!r}")

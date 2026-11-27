@@ -71,6 +71,24 @@ class Trainer(Protocol):
 TrainerFactory = Callable[[TrainingContext], Trainer]
 
 
+class FinalEvaluationHook(Protocol):
+    """2단계 학습기가 `final_evaluation_hook()`으로 주는 최종 평가 훅 (스펙 5, 선택).
+
+    실행기는 최종 평가 때 `observe`를 평가 하네스의 결정 관찰기로 넘기고(D-97), 평가가 끝나면
+    `write(결과 폴더)`를 부른다. `result_files`는 훅이 쓰는 파일 이름이다. 훅은 최종 평가마다 새로 만든다.
+    최종 체크포인트만 남은 실행을 마무리할 때는 학습기를 만들기 전에 빠진 파일을 확인하도록, 학습기
+    클래스가 같은 이름들을 `final_result_files(trainer_options)`(정적 메서드)로도 알려 준다.
+    """
+
+    result_files: tuple[str, ...]
+
+    def observe(self, record: Any) -> None:
+        ...
+
+    def write(self, directory: Path) -> None:
+        ...
+
+
 @dataclass(frozen=True)
 class EvalSummary:
     """평가 상대 하나에 대한 요약. 스펙 2 하네스의 EvaluationMetrics와 같은 값을 담는다."""
@@ -94,7 +112,11 @@ class Evaluator(Protocol):
         *,
         num_players: int,
         num_deals: int,
+        observer: Callable[[Any], None] | None = None,
     ) -> list[EvalSummary]:
         """평가 분배 앞쪽 `num_deals`개 × 좌석 회전으로 상대마다 평가하고,
-        `output_dir`에 eval.csv와 eval_deals.csv.gz를 쓴 뒤 상대별 요약을 돌려준다."""
+        `output_dir`에 eval.csv와 eval_deals.csv.gz를 쓴 뒤 상대별 요약을 돌려준다.
+
+        `observer`(스펙 5-1)는 평가 에이전트의 결정마다 결정 기록을 받는다. 실행기는
+        학습기가 최종 평가 훅을 줄 때만 넘기므로, 관찰기를 모르는 평가기도 그대로 쓸 수 있다."""
         ...
