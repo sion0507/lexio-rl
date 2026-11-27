@@ -1,0 +1,68 @@
+{
+  "run_id": "S1-MC-mcq-v4-main-s201",
+  "experiment": "S1-MC",
+  "config_name": "mcq-v4-main",
+  "config": {
+    "name": "mcq-v4-main",
+    "extends_chain": [
+      "s1-base",
+      "s1-q-base",
+      "s1-mcq-base",
+      "mcq-v4-screen",
+      "mcq-v4-confirm",
+      "mcq-v4-main"
+    ],
+    "trainer": "mc_q",
+    "num_players": 3,
+    "total_rounds": 30000,
+    "eval_interval": 2500,
+    "evaluation": {
+      "opponents": [
+        "Random",
+        "Greedy",
+        "Smart"
+      ],
+      "curve_deals": 300,
+      "final_deals": 3334
+    },
+    "trainer_options": {
+      "model_dim": 256,
+      "attention_heads": 4,
+      "batch_size": 32,
+      "updates_per_round": 1,
+      "epsilon_start": 1.0,
+      "epsilon_end": 0.05,
+      "decay_fraction": 0.3,
+      "learning_rate": 0.0003,
+      "buffer_capacity": 32768
+    },
+    "quick": false
+  },
+  "seed": 201,
+  "owner": "sion",
+  "run_by": "sion",
+  "depends_on": [],
+  "git": {
+    "commit": "7e88536be54a7d2982c1ad96ea4978b74a9e8924",
+    "dirty_paths": []
+  },
+  "allow_dirty": false,
+  "ignore_owner": false,
+  "device_name": "cuda",
+  "device": "cuda (NVIDIA GeForce RTX 5070 Ti)",
+  "os": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "packages": {
+    "lexio-rl": "0.1.0",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cu132"
+  },
+  "evaluator": "harness",
+  "checkpoint_location": "/home/sion/Documents/projects/RL_projects/Lexio_rl/checkpoints",
+  "started_at": "2026-11-27T03:25:07+00:00",
+  "finished_at": "2026-11-27T04:11:48+00:00",
+  "total_train_seconds": 1553.409,
+  "rounds_done": 30000,
+  "resumed": [],
+  "status": "finished"
+}
