@@ -8,7 +8,7 @@ import shutil
 import pytest
 
 from experiment_repo import install_stub_harness
-from lexio_rl.experiments.aggregate import confidence_interval, t_critical
+from lexio_rl.experiments.aggregate import confidence_interval, select_base_policy, t_critical
 
 
 def read_table(path):
@@ -127,3 +127,22 @@ def test_quick_results_copied_into_results_are_not_aggregated(two_seeds):
     assert code == 0
     assert "건너뜀: C-tiny-s0: 정식 실행 결과가 아님" in out
     assert {row["experiment"] for row in read_table(repo.root / "runs" / "aggregate" / "summary.csv")} == {"A"}
+
+
+def test_base_policy_separates_candidates_inside_and_outside_delta():
+    # C가 가장 싸지만 최고(A)보다 δ 넘게 낮아 빠지고, δ 안의 B·A 중 더 싼 B를 고름 (D-35)
+    means = {"A": 1.0, "B": 0.95, "C": 0.5}
+    assert select_base_policy(means, 0.1, ["C", "B", "A"]) == ("B", ["B", "A"])
+    assert select_base_policy(means, 0.0, ["C", "B", "A"]) == ("A", ["A"])
+    assert select_base_policy(means, 1.0, ["C", "B", "A"]) == ("C", ["C", "B", "A"])
+    # 경계(차이 = δ)는 δ 안으로 봄
+    assert select_base_policy({"A": 1.0, "B": 0.75}, 0.25, ["B", "A"]) == ("B", ["B", "A"])
+
+
+def test_base_policy_rejects_mismatched_methods_or_negative_delta():
+    with pytest.raises(ValueError):
+        select_base_policy({"A": 1.0}, 0.1, ["A", "B"])
+    with pytest.raises(ValueError):
+        select_base_policy({"A": 1.0, "B": 0.5}, 0.1, ["A", "A"])
+    with pytest.raises(ValueError):
+        select_base_policy({"A": 1.0}, -0.1, ["A"])

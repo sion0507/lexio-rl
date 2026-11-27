@@ -60,3 +60,28 @@ S1-SARSA-sarsa-v3-confirm-s100,S1-SARSA,sarsa-v3-confirm,100,sion,완료,,1단�
 S1-SARSA-sarsa-v5-confirm-s100,S1-SARSA,sarsa-v5-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
 S1-QL-ql-v3-confirm-s100,S1-QL,ql-v3-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
 S1-QL-ql-v1-confirm-s100,S1-QL,ql-v1-confirm,100,sion,완료,,1단계 튜닝 확인 (D-86·D-93): 선별 상위 2개를 30000라운드로
+S1-PPO-ppo-ent005-main-s200,S1-PPO,ppo-ent005-main,200,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-PPO-ppo-ent005-main-s201,S1-PPO,ppo-ent005-main,201,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-PPO-ppo-ent005-main-s202,S1-PPO,ppo-ent005-main,202,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-QL-ql-v1-main-s200,S1-QL,ql-v1-main,200,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-QL-ql-v1-main-s201,S1-QL,ql-v1-main,201,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-QL-ql-v1-main-s202,S1-QL,ql-v1-main,202,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-SARSA-sarsa-v3-main-s200,S1-SARSA,sarsa-v3-main,200,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-SARSA-sarsa-v3-main-s201,S1-SARSA,sarsa-v3-main,201,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-SARSA-sarsa-v3-main-s202,S1-SARSA,sarsa-v3-main,202,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-MC-mcq-v4-main-s200,S1-MC,mcq-v4-main,200,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-MC-mcq-v4-main-s201,S1-MC,mcq-v4-main,201,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-MC-mcq-v4-main-s202,S1-MC,mcq-v4-main,202,sion,완료,,1단계 본 실험 (D-93·D-96): 최종 설정 30000라운드
+S1-PPO-ppo-sample-main-s200,S1-PPO,ppo-sample-main,200,sion,완료,S1-PPO-ppo-ent005-main-s200,1단계 본 실험 PPO 샘플링 보조 평가 (D-89·D-96)
+S1-PPO-ppo-sample-main-s201,S1-PPO,ppo-sample-main,201,sion,완료,S1-PPO-ppo-ent005-main-s201,1단계 본 실험 PPO 샘플링 보조 평가 (D-89·D-96)
+S1-PPO-ppo-sample-main-s202,S1-PPO,ppo-sample-main,202,sion,완료,S1-PPO-ppo-ent005-main-s202,1단계 본 실험 PPO 샘플링 보조 평가 (D-89·D-96)
+S1-SARSA-sarsa-v3-main-s203,S1-SARSA,sarsa-v3-main,203,sion,완료,,1단계 기본 정책 추가 시드 (D-30·D-103)
+S1-SARSA-sarsa-v3-main-s204,S1-SARSA,sarsa-v3-main,204,sion,완료,,1단계 기본 정책 추가 시드 (D-30·D-103)
+S1-PPO-ppo-ent005-main-s203,S1-PPO,ppo-ent005-main,203,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-PPO-ppo-ent005-main-s204,S1-PPO,ppo-ent005-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-QL-ql-v1-main-s203,S1-QL,ql-v1-main,203,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-QL-ql-v1-main-s204,S1-QL,ql-v1-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-MC-mcq-v4-main-s203,S1-MC,mcq-v4-main,203,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-MC-mcq-v4-main-s204,S1-MC,mcq-v4-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-PPO-ppo-sample-main-s203,S1-PPO,ppo-sample-main,203,sion,완료,S1-PPO-ppo-ent005-main-s203,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-104)
+S1-PPO-ppo-sample-main-s204,S1-PPO,ppo-sample-main,204,sion,완료,S1-PPO-ppo-ent005-main-s204,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-104)

@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+Q-learning,MC Q,10002,0.5640871825634873,9.665260397934745,0.40571885622875425,0.0018535433572944241
