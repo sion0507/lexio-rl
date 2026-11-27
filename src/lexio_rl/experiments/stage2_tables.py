@@ -26,10 +26,9 @@ from fractions import Fraction
 from pathlib import Path
 from statistics import mean, stdev
 
-from ..belief_metrics import BELIEF_COLUMNS as BELIEF_FILE_COLUMNS
-from ..phase import PHASE_COLUMNS as PHASE_FILE_COLUMNS
 from ..stage2_names import (
-    BELIEF_FILE, LEVEL_B0, LEVEL_LABELS, LEVELS, ORACLE, OWN_SOURCE, PHASE_FILE, PROBE_FILE, RESULT_FILES,
+    BELIEF_FILE, BELIEF_FILE_COLUMNS, LEVEL_B0, LEVEL_LABELS, LEVELS, ORACLE, OWN_SOURCE, PHASE_FILE,
+    PHASE_FILE_COLUMNS, PROBE_FILE, RESULT_FILES,
 )
 from ..stage2_names import level_of as _config_level
 from .aggregate import AggregateError, RunResult, _fmt, _write_csv, confidence_interval, t_critical

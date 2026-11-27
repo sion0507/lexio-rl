@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from lexio_rl.belief_metrics import BELIEF_COLUMNS
 from lexio_rl.experiments.aggregate import AggregateError, aggregate
 from lexio_rl.experiments.results import CurvePoint, write_curve
 from lexio_rl.experiments.stage2_tables import welch_difference
-from lexio_rl.phase import PHASE_COLUMNS
+from lexio_rl.stage2_names import BELIEF_FILE_COLUMNS as BELIEF_COLUMNS
+from lexio_rl.stage2_names import PHASE_FILE_COLUMNS as PHASE_COLUMNS
 
 CONFIG = {
     "B0": ("S2-B0", "s2-b0", {"trainer": "b0_probe", "trainer_options": {}}),

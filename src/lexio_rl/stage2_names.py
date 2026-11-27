@@ -35,6 +35,17 @@ RESULT_FILES = {
     LEVEL_LABELS[ORACLE]: (PHASE_FILE,),
 }
 
+# 결과 파일의 열. 합치기가 평가 하네스 없이 열을 검사하도록 여기에 둠 (phase.py·belief_metrics.py가 씀)
+PHASE_FILE_COLUMNS = (
+    "agent", "opponent", "min_opponent_tiles", "situation", "has_one_or_two",
+    "decisions", "pass_rate", "one_two_rate", "one_two_legal_decisions", "one_two_when_legal_rate",
+    "oracle_agreement",
+)
+BELIEF_FILE_COLUMNS = (   # belief.csv, probe.csv
+    "agent", "context", "source", "min_opponent_tiles", "situation", "has_one_or_two",
+    "decisions", "tile_log_likelihood", "count_error",
+)
+
 # belief.csv·probe.csv의 출처 (D-102, D-104)
 B0_PROBE_SOURCE = "b0_probe"
 B1_BASELINE_SOURCE = "b1_baseline"

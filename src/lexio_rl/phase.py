@@ -15,6 +15,7 @@ import numpy as np
 from .belief import ONE_TILES, TWO_TILES, opponent_count
 from .environment import Action, ActionKind, Observation
 from .evaluation import DecisionRecord
+from .stage2_names import PHASE_FILE_COLUMNS
 
 MIN_TILE_BUCKETS = ("1", "2-3", "4-6", "7+")
 SITUATIONS = ("lead", "floor1", "floor2", "floor3", "floor5")
@@ -23,11 +24,7 @@ PHASE_CELLS = tuple(
     (bucket, situation, one_two)
     for bucket in MIN_TILE_BUCKETS for situation in SITUATIONS for one_two in ONE_OR_TWO
 )
-PHASE_COLUMNS = (
-    "agent", "opponent", "min_opponent_tiles", "situation", "has_one_or_two",
-    "decisions", "pass_rate", "one_two_rate", "one_two_legal_decisions", "one_two_when_legal_rate",
-    "oracle_agreement",
-)
+PHASE_COLUMNS = PHASE_FILE_COLUMNS
 ONE_TWO_TILES = frozenset((*ONE_TILES, *TWO_TILES))
 
 PhaseCell = tuple[str, str, str]
