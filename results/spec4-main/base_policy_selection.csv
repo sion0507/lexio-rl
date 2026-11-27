@@ -1,0 +1,5 @@
+seeds,delta,delta_value,best,best_mean,candidates,chosen,chosen_mean,best_minus_chosen
+200~204,"D-98 (본 실험 편차, 주)",0.112,PPO-argmax,0.9933,PPO-argmax,PPO-argmax,0.9933,0.0000
+200~204,"D-94 (선별 편차, 사전등록)",0.379,PPO-argmax,0.9933,SARSA;Q-learning;PPO-argmax,SARSA,0.8423,0.1510
+200~202,"D-98 (본 실험 편차, 주)",0.112,PPO-argmax,0.9355,SARSA;PPO-argmax,SARSA,0.9070,0.0285
+200~202,"D-94 (선별 편차, 사전등록)",0.379,PPO-argmax,0.9355,SARSA;Q-learning;PPO-argmax,SARSA,0.9070,0.0285

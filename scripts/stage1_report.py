@@ -1,8 +1,9 @@
-"""1단계 본 실험 비교표·학습 곡선 (D-96·D-97, #32).
+"""1단계 본 실험 비교표·학습 곡선·기본 정책 선정 (D-96·D-98, #32·#33).
 
 results/S1-*-main-s*/의 결과에서 방법별 시드 평균과 시드 단위 95% 신뢰구간(t 분포, aggregate.py와 같음)을
-만들어 results/spec4-main/에 CSV로 쓴다. 방법끼리 비교하는 표는 네 방법 같은 시드 200~202만 쓰고,
-기본 정책 SARSA의 5시드(200~204, D-30) 값은 따로 쓴다.
+만들어 results/spec4-main/에 CSV로 쓴다. 주 표는 네 방법 시드 200~204(D-98), 처음 계획한 시드 200~202 표도
+함께 쓴다. 기본 정책은 D-35 규칙(aggregate.select_base_policy)으로 δ 0.112(D-98)와 사전등록 δ 0.379(D-94)
+각각에서 고른다.
 
     uv run --locked python scripts/stage1_report.py
 """
@@ -12,7 +13,7 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 
-from lexio_rl.experiments.aggregate import confidence_interval
+from lexio_rl.experiments.aggregate import confidence_interval, select_base_policy
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results" / "spec4-main"
@@ -23,8 +24,10 @@ METHODS = {  # 표시 이름: 실행 ID 형식 (비용 순서 D-95, PPO 보조 �
     "PPO-argmax": "S1-PPO-ppo-ent005-main-s{}",
     "PPO 샘플링 (보조)": "S1-PPO-ppo-sample-main-s{}",
 }
-SEEDS = (200, 201, 202)
-BASE_SEEDS = (200, 201, 202, 203, 204)
+SEEDS = (200, 201, 202, 203, 204)  # D-98
+FIRST_SEEDS = (200, 201, 202)      # D-96
+COST_ORDER = ("MC Q", "SARSA", "Q-learning", "PPO-argmax")  # D-95
+DELTAS = {"D-98 (본 실험 편차, 주)": 0.112, "D-94 (선별 편차, 사전등록)": 0.379}
 OPPONENTS = ("Smart", "Greedy", "Random")
 
 
@@ -69,7 +72,20 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     main_table = [row for name, pattern in METHODS.items() for row in table(name, pattern, SEEDS)]
     write("main_table.csv", main_table)
-    write("sarsa_5seeds.csv", table("SARSA", METHODS["SARSA"], BASE_SEEDS))
+    first_table = [row for name, pattern in METHODS.items() for row in table(name, pattern, FIRST_SEEDS)]
+    write("main_table_seeds200-202.csv", first_table)
+
+    selection = []
+    for seeds_name, rows in (("200~204", main_table), ("200~202", first_table)):
+        means = {r["method"]: float(r["mean_score"]) for r in rows if r["opponent"] == "Smart" and r["method"] in COST_ORDER}
+        for delta_name, delta in DELTAS.items():
+            chosen, candidates = select_base_policy(means, delta, COST_ORDER)
+            best = max(means, key=means.get)
+            selection.append({"seeds": seeds_name, "delta": delta_name, "delta_value": delta, "best": best,
+                              "best_mean": f"{means[best]:.4f}", "candidates": ";".join(candidates),
+                              "chosen": chosen, "chosen_mean": f"{means[chosen]:.4f}",
+                              "best_minus_chosen": f"{means[best] - means[chosen]:.4f}"})
+    write("base_policy_selection.csv", selection)
 
     curves = []
     for name, pattern in list(METHODS.items())[:4]:
@@ -95,6 +111,8 @@ def main():
     for row in main_table:
         if row["opponent"] == "Smart":
             print(f"{row['method']:14} {row['mean_score']:>8} [{row['ci95_low']}, {row['ci95_high']}]  {row['seed_scores']}")
+    for row in selection:
+        print(f"시드 {row['seeds']}, δ {row['delta_value']}: 후보 {row['candidates']} → {row['chosen']}")
 
 
 if __name__ == "__main__":
