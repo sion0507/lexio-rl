@@ -12,10 +12,11 @@ from random import Random
 import torch
 from torch import Tensor
 
-from lexio_rl.environment import Action, Observation
+from lexio_rl.environment import Action, Observation, PublicHistory
 from lexio_rl.experiments.interfaces import AgentFactory
+from .belief_input import EncodedState
 from .mc_q import MonteCarloQAgent
-from .network import encode_action, encode_observation
+from .network import encode_action
 from .td import EncodedTransition, TDTrainer
 
 
@@ -25,27 +26,32 @@ class QLearningAgent(MonteCarloQAgent):
     name = "Q-learning"
 
     def select_action(self, observation: Observation, legal_actions: Sequence[Action],
-                      rng: Random) -> Action:
+                      rng: Random, *, public_history: PublicHistory | None = None,
+                      true_hands: Sequence[Sequence[int]] | None = None) -> Action:
         if not legal_actions:
             raise ValueError("No legal actions")
-        self.model.eval()
-        with torch.inference_mode():
-            scores = self.model.score_actions(encode_observation(observation),
-                                             [encode_action(a) for a in legal_actions])
-        if not torch.isfinite(scores).all():
-            raise FloatingPointError("Q-learning action scores are not finite")
-        return legal_actions[int(scores.argmax().item())]
+        scores = self._scores(observation, legal_actions, public_history, true_hands)
+        return legal_actions[_finite_argmax(scores)]
+
+
+def _finite_argmax(scores: Tensor) -> int:
+    if not torch.isfinite(scores).all():
+        raise FloatingPointError("Q-learning action scores are not finite")
+    return int(scores.argmax().item())
 
 
 class QLearningTrainer(TDTrainer):
     checkpoint_file = "q_learning.pt"
 
-    def _training_action(self, observation: Observation, actions: Sequence[Action]) -> Action:
+    def _training_action(self, state: EncodedState, actions: Sequence[Action]) -> Action:
         if not actions:
             raise ValueError("No legal actions")
         if self.rng.random() < self.epsilon:
             return self.rng.choice(actions)
-        return QLearningAgent(self.model).select_action(observation, actions, self.rng)
+        self.model.eval()
+        with torch.inference_mode():
+            scores = self.model.score_actions(state, [encode_action(a) for a in actions])
+        return actions[_finite_argmax(scores)]
 
     @torch.no_grad()
     def _targets(self, batch: Sequence[EncodedTransition]) -> Tensor:
@@ -73,4 +79,4 @@ class QLearningTrainer(TDTrainer):
         return targets
 
     def agent_factory(self) -> AgentFactory:
-        return lambda: QLearningAgent(self.model)
+        return lambda: QLearningAgent(self.model, self.belief)

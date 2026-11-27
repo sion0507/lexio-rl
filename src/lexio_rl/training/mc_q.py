@@ -14,9 +14,12 @@ from random import Random
 import torch
 from torch import Tensor, nn
 
-from lexio_rl.environment import Action, LexioEnv, Observation
+from lexio_rl.environment import Action, LexioEnv, Observation, PublicHistory
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
-from .network import LexioActionScorer, encode_action, encode_observation
+from .belief_input import (
+    NO_BELIEF, EncodedState, StateEncoder, belief_level, comparable_options, configure_agent,
+)
+from .network import LexioActionScorer, encode_action
 from .rng_state import restore_torch_rng, torch_rng_snapshot
 
 CHECKPOINT_FILE = "mc_q.pt"
@@ -47,21 +50,31 @@ def mc_targets(
 class MonteCarloQAgent:
     name = "MC Q"
 
-    def __init__(self, model: LexioActionScorer) -> None:
+    def __init__(self, model: LexioActionScorer, encoder: StateEncoder = NO_BELIEF) -> None:
         self.model = model
+        # Belief levels rename the agent and declare the harness inputs they need (D-97).
+        configure_agent(self, encoder)
+
+    def _scores(
+        self, observation: Observation, legal_actions: Sequence[Action],
+        public_history: PublicHistory | None, true_hands: Sequence[Sequence[int]] | None,
+    ) -> Tensor:
+        self.model.eval()
+        with torch.inference_mode():
+            return self.model.score_actions(
+                self.encoder.encode(observation, public_history, true_hands),
+                [encode_action(action) for action in legal_actions],
+            )
 
     def select_action(
         self, observation: Observation, legal_actions: Sequence[Action], rng: Random,
+        *, public_history: PublicHistory | None = None,
+        true_hands: Sequence[Sequence[int]] | None = None,
     ) -> Action:
         """Greedy action selection for evaluation; rng is intentionally unused."""
         if not legal_actions:
             raise ValueError("No legal actions")
-        self.model.eval()
-        with torch.inference_mode():
-            scores = self.model.score_actions(
-                encode_observation(observation),
-                [encode_action(action) for action in legal_actions],
-            )
+        scores = self._scores(observation, legal_actions, public_history, true_hands)
         return legal_actions[int(scores.argmax().item())]
 
 
@@ -91,9 +104,11 @@ class MonteCarloQTrainer:
         self.device = torch.device(context.device)
         self.rng = Random(context.seed)
         torch.manual_seed(context.seed % (1 << 63))
+        self.belief = self._make_encoder(belief_level(options))
         self.model = LexioActionScorer(
             dim=int(options["model_dim"]),
             heads=int(options["attention_heads"]),
+            belief_dim=self.belief.dim,
         ).to(self.device)
         self.optimizer = torch.optim.Adam(
             self.model.parameters(), lr=float(options["learning_rate"])
@@ -116,6 +131,13 @@ class MonteCarloQTrainer:
         self.rounds_trained = 0
         self.updates_done = 0
 
+    def _make_encoder(self, level: str) -> StateEncoder:
+        return StateEncoder(level)
+
+    def _encode_decision(self, observation: Observation, env: LexioEnv) -> EncodedState:
+        """The policy input the acting seat sees now; stored as is for updates (D-99)."""
+        return self.belief.encode_env(observation, env)
+
     @property
     def epsilon(self) -> float:
         """Linear decay over decay_fraction of this run's total_rounds, then constant."""
@@ -123,13 +145,13 @@ class MonteCarloQTrainer:
         fraction = 1.0 if window <= 0 else min(1.0, self.rounds_trained / window)
         return self.epsilon_start + fraction * (self.epsilon_end - self.epsilon_start)
 
-    def _training_action(self, observation: Observation, actions: Sequence[Action]) -> Action:
+    def _training_action(self, state: EncodedState, actions: Sequence[Action]) -> Action:
         if self.rng.random() < self.epsilon:
             return self.rng.choice(actions)
         self.model.eval()
         with torch.no_grad():
             scores = self.model.score_actions(
-                encode_observation(observation),
+                state,
                 [encode_action(action) for action in actions],
             )
         return actions[int(scores.argmax().item())]
@@ -145,8 +167,8 @@ class MonteCarloQTrainer:
         while True:
             seat = observation.seat
             legal_actions = env.legal_actions()
-            action = self._training_action(observation, legal_actions)
-            hand, public = encode_observation(observation)
+            hand, public = self._encode_decision(observation, env)
+            action = self._training_action((hand, public), legal_actions)
             trajectories[seat].append((hand, public, encode_action(action)))
             outcome = env.step(action)
             if outcome.done:
@@ -221,7 +243,7 @@ class MonteCarloQTrainer:
         )
         if snapshot["version"] != 1:
             raise ValueError("Unsupported MC Q checkpoint version")
-        if snapshot["options"] != dict(self.context.options):
+        if comparable_options(snapshot["options"]) != comparable_options(self.context.options):
             raise ValueError("Checkpoint options differ from the run configuration")
         if snapshot["total_rounds"] != self.total_rounds:
             raise ValueError(
@@ -244,4 +266,4 @@ class MonteCarloQTrainer:
 
     def agent_factory(self) -> AgentFactory:
         # A fresh agent wrapper is required for each evaluated seat.
-        return lambda: MonteCarloQAgent(self.model)
+        return lambda: MonteCarloQAgent(self.model, self.belief)
