@@ -9,6 +9,7 @@
 | summary.csv | 실험 × 설정 × 평가 상대마다 한 줄: 시드 평균과 95% 신뢰구간 |
 | curves.csv | 학습 곡선을 시드끼리 평균낸 것 (라운드 수 × 상대) |
 | summary.md | summary.csv를 사람이 읽기 쉬운 표로 |
+| stage2_*.csv | 2단계 실행이 있을 때만: ablation·Δ·회수율·분배별 분포·belief 정확도·국면 표 (stage2_tables.py) |
 
 신뢰구간 계산 (D-29: 학습 시드는 독립 표본)
 - 시드마다 최종 평가의 평균 점수를 하나씩 얻는다: x_1, ..., x_n
@@ -17,8 +18,9 @@
   (시드 3개면 t = 4.303, 5개면 2.776. 시드가 적으면 구간이 넓어지는 이유)
 - 시드가 1개면 신뢰구간을 낼 수 없어 빈칸으로 둔다
 
-1단계 비교표, 기본 정책 선정(D-35), 2단계 ablation 표·회수율은 스펙 4·5에서
-이 파일의 함수를 써서 추가한다.
+1단계 비교표, 기본 정책 선정(D-35)은 스펙 4에서 이 파일의 함수를 써서 추가한다.
+2단계 표는 stage2_tables.py가 만든다(스펙 5-6). 2단계 실행에 phase.csv·belief.csv·probe.csv 중
+그 수준이 쓰는 파일이 없으면 이유와 함께 건너뛴다.
 """
 
 import csv
@@ -142,8 +144,12 @@ def collect_results(results_dir: Path) -> tuple[list[RunResult], list[str]]:
     skipped: list[str] = []
     if not results_dir.is_dir():
         return found, [f"{results_dir} 폴더가 없습니다"]
+    from .stage2_tables import missing_stage2_files   # stage2_tables가 이 모듈을 불러오므로 여기서 불러옴
+
     for directory in sorted(p for p in results_dir.iterdir() if p.is_dir() and not _is_other_record(p)):
         result, reason = _check_run_folder(directory)
+        if result is not None and (stage2_missing := missing_stage2_files(result)):
+            result, reason = None, f"{directory.name}: 2단계 결과 파일 없음 ({', '.join(stage2_missing)})"
         if result is None:
             skipped.append(reason)
         else:
@@ -284,12 +290,18 @@ CURVE_SUMMARY_COLUMNS = (
 
 def aggregate(results_dir: Path, out_dir: Path) -> tuple[list[dict[str, str]], list[str]]:
     """합치기 전체. (요약 표 줄들, 건너뛴 실행 목록)을 돌려준다."""
+    from .stage2_tables import STAGE2_FILES, write_stage2_tables
+
     results, skipped = collect_results(results_dir)
     summary = summary_rows(results)
     _write_csv(out_dir / "per_run.csv", per_run_rows(results), PER_RUN_COLUMNS)
     _write_csv(out_dir / "summary.csv", summary, SUMMARY_COLUMNS)
     _write_csv(out_dir / "curves.csv", curve_rows(results), CURVE_SUMMARY_COLUMNS)
     (out_dir / "summary.md").write_text(markdown_table(summary), encoding="utf-8")
+    # 이전 합치기의 2단계 표가 남아 지금 결과로 오해되지 않게 지운 뒤 다시 쓴다.
+    for name, _ in STAGE2_FILES:
+        (out_dir / name).unlink(missing_ok=True)
+    write_stage2_tables(results, out_dir)
     return summary, skipped
 
 
@@ -305,5 +317,7 @@ def main_aggregate(out: str | None) -> int:
     print(markdown_table(summary))
     for reason in skipped:
         print(f"[lexio-exp] 건너뜀: {reason}")
-    print(f"[lexio-exp] 표를 {out_dir}에 썼습니다 (per_run.csv, summary.csv, curves.csv, summary.md)")
+    stage2 = sorted(p.name for p in out_dir.glob("stage2_*.csv"))
+    print(f"[lexio-exp] 표를 {out_dir}에 썼습니다 (per_run.csv, summary.csv, curves.csv, summary.md"
+          + (", " + ", ".join(stage2) if stage2 else "") + ")")
     return 0
