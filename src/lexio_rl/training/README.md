@@ -84,3 +84,18 @@ MC Q or TD trainers. The trainer's evaluation agent is argmax (`PPO-argmax`, mai
 result, D-89); `PPOSampleEvaluator` (`ppo_sample`) evaluates a PPO final
 checkpoint by sampling for the secondary result. Details, tests and commands:
 [docs/ppo-integration.md](../../../docs/ppo-integration.md); decisions D-82 to D-85, D-88 (value_coef) and D-89 (evaluation).
+
+## Belief levels (Spec 5, #41~#44)
+
+MC Q, SARSA and Q-learning take `belief_level` in `[trainer_options]`: `none` (default, exactly
+stage 1, D-99), `b1` (rule features, D-98), `b2` (B1 + classifier output, D-102) or `oracle`
+(actual opponent hands, D-101). The belief vector follows the 381 public features into the same
+public MLP; the policy stores the input it saw at collection time (D-99).
+
+- Every stage-2 run sets `oracle_reference = "<S2-Oracle seed 1 run ID>"` and lists that run in
+  `depends_on`, except the S2-Oracle seed 1 run itself (D-101).
+- `b1` and `b2` also set `belief_selfplay_deals`; `b2` sets `belief_learning_rate`,
+  `belief_batch_size`, `belief_buffer_capacity` and optionally `belief_warmup_rounds` (D-102).
+- The final evaluation adds `phase.csv` (all stage-2 runs, D-100) and `belief.csv` (B1/B2).
+- Smoke rows: `SMOKE-s2-oracle-smoke-s1` first, then `SMOKE-s2-b1-smoke-s0` and
+  `SMOKE-s2-b2-smoke-s0` (`run <ID> --quick`). These configs are not research settings (#48).

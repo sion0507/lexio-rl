@@ -31,7 +31,8 @@ META_FINISHED = "finished"
 EVALUATOR_HARNESS = "harness"
 EVALUATOR_FAKE = "fake"
 
-# curve.csv의 열. belief_accuracy는 belief 수준(B2·B3)이 있는 실행만 채우고 나머지는 빈칸.
+# curve.csv의 열. belief_accuracy는 belief 정확도를 내는 실행(B1 기준선·B2 분류 모델, D-102, 이후 B3)만 채우고
+# 나머지(1단계·Oracle, 0라운드 점)는 빈칸.
 CURVE_COLUMNS = (
     "rounds", "opponent", "eval_rounds", "mean_score", "score_std", "win_rate", "belief_accuracy",
 )

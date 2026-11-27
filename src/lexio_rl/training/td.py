@@ -16,11 +16,11 @@ from torch import Tensor
 from lexio_rl import LexioEnv
 from lexio_rl.experiments.interfaces import TrainingContext
 from lexio_rl.td_transitions import RecordedTurn, TDTransition, build_sarsa_transitions
+from .belief_input import EncodedState, comparable_options
 from .mc_q import MonteCarloQTrainer
-from .network import encode_action, encode_observation
+from .network import encode_action
 from .rng_state import restore_torch_rng, torch_rng_snapshot
 
-EncodedState = tuple[Tensor, Tensor]
 EncodedTransition = TDTransition[EncodedState, Tensor]
 
 
@@ -44,17 +44,19 @@ class TDTrainer(MonteCarloQTrainer):
         turns = []
         while True:
             actions = env.legal_actions()
-            action = self._training_action(observation, actions)
+            # Encoded once at collection: the stored input is what the seat saw (D-99).
+            state = self._encode_decision(observation, env)
+            action = self._training_action(state, actions)
             # Retain the actual behavior action, including exploratory choices.
-            turns.append(RecordedTurn(observation.seat, observation, action, tuple(actions)))
+            turns.append(RecordedTurn(observation.seat, state, action, tuple(actions)))
             outcome = env.step(action)
             if outcome.done:
                 transitions = build_sarsa_transitions(turns, outcome.rewards)
                 for item in transitions:
                     self.buffer.append(TDTransition(
-                        item.seat, encode_observation(item.observation),
+                        item.seat, item.observation,
                         encode_action(item.action), item.reward, item.done,
-                        encode_observation(item.next_observation) if not item.done else None,
+                        item.next_observation if not item.done else None,
                         encode_action(item.next_action) if not item.done else None,
                         tuple(encode_action(a) for a in item.next_legal_actions),
                     ))
@@ -109,6 +111,7 @@ class TDTrainer(MonteCarloQTrainer):
             "rng": self.rng.getstate(), **torch_rng_snapshot(self.device),
             "rounds_trained": self.rounds_trained, "updates_done": self.updates_done,
             "target_syncs": self.target_syncs,
+            **self._belief_state(),
         }
         temporary = directory / (self.checkpoint_file + ".tmp")
         torch.save(snapshot, temporary)
@@ -118,7 +121,7 @@ class TDTrainer(MonteCarloQTrainer):
         snapshot = torch.load(directory / self.checkpoint_file, map_location="cpu", weights_only=True)
         if snapshot.get("version") != 2 or snapshot.get("algorithm") != self.checkpoint_file:
             raise ValueError("Unsupported TD checkpoint schema or algorithm")
-        if (snapshot["options"] != dict(self.context.options)
+        if (comparable_options(snapshot["options"]) != comparable_options(self.context.options)
                 or snapshot["num_players"] != self.context.num_players):
             raise ValueError("Checkpoint configuration differs from this run")
         if snapshot.get("total_rounds") != self.total_rounds:
@@ -134,3 +137,4 @@ class TDTrainer(MonteCarloQTrainer):
         self.rounds_trained = int(snapshot["rounds_trained"])
         self.updates_done = int(snapshot["updates_done"])
         self.target_syncs = int(snapshot["target_syncs"])
+        self._restore_belief_state(snapshot)

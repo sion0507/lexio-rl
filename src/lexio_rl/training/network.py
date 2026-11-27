@@ -50,18 +50,23 @@ def encode_action(action: Action) -> Tensor:
 class LexioActionScorer(nn.Module):
     """State/legality-conditioned scorer reused by PPO, MC Q, SARSA and Q-learning."""
 
-    def __init__(self, dim: int = 256, heads: int = 4) -> None:
+    def __init__(self, dim: int = 256, heads: int = 4, belief_dim: int = 0) -> None:
+        """``belief_dim`` features follow the public vector into the same public MLP (Spec 5).
+        With 0 the module, its parameters and its initialization are exactly stage 1 (D-80)."""
         super().__init__()
         if dim <= 0 or dim % heads != 0:
             raise ValueError("dim must be positive and divisible by heads")
+        if belief_dim < 0:
+            raise ValueError("belief_dim must be nonnegative")
         self.dim = dim
+        self.belief_dim = belief_dim
         self.tile_embedding = nn.Embedding(TILE_COUNT + 1, dim, padding_idx=PAD_TILE)
         layer = nn.TransformerEncoderLayer(
             d_model=dim, nhead=heads, dim_feedforward=dim * 2,
             dropout=0.0, batch_first=True, activation="gelu",
         )
         self.hand_attention = nn.TransformerEncoder(layer, num_layers=2, enable_nested_tensor=False)
-        self.public_mlp = self._mlp(PUBLIC_DIM, dim)
+        self.public_mlp = self._mlp(PUBLIC_DIM + belief_dim, dim)
         self.state_mlp = self._mlp(2 * dim, dim)
         self.action_mlp = self._mlp(ACTION_DIM, dim)
         self.value_head = nn.Linear(dim, 1)  # PPO only; shared state encoder.

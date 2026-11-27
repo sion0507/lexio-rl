@@ -13,8 +13,9 @@
 
 import importlib
 import importlib.util
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from .interfaces import AgentFactory, EvalSummary
 from .registry import resolve_opponent
@@ -38,7 +39,10 @@ class HarnessEvaluator:
         *,
         num_players: int,
         num_deals: int,
+        observer: Callable[[Any], None] | None = None,
     ) -> list[EvalSummary]:
+        """`observer`는 평가 에이전트의 결정마다 하네스의 DecisionRecord를 받는다 (스펙 5-1).
+        실제 패는 `privileged = True`를 선언한 에이전트(Oracle)에만 하네스가 직접 넘긴다."""
         if not harness_available():
             raise RuntimeError(
                 "스펙 2의 평가 하네스(lexio_rl.evaluation)가 없습니다. "
@@ -48,9 +52,10 @@ class HarnessEvaluator:
         harness = importlib.import_module(HARNESS_MODULE)
         # 설정 파일의 상대 이름("Random" 등)을 에이전트 생성 함수로 바꿔서 넘긴다.
         opponent_factories = [resolve_opponent(name) for name in opponents]
+        extra = {} if observer is None else {"observer": observer}
         metrics = harness.evaluate(
             agent_factory, opponent_factories, output_dir,
-            num_players=num_players, num_deals=num_deals,
+            num_players=num_players, num_deals=num_deals, **extra,
         )
         return [
             EvalSummary(

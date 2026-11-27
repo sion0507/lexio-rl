@@ -1,8 +1,8 @@
-"""1단계 본 실험 비교표·학습 곡선·기본 정책 선정 (D-96·D-98, #32·#33).
+"""1단계 본 실험 비교표·학습 곡선·기본 정책 선정 (D-96·D-104, #32·#33).
 
 results/S1-*-main-s*/의 결과에서 방법별 시드 평균과 시드 단위 95% 신뢰구간(t 분포, aggregate.py와 같음)을
-만들어 results/spec4-main/에 CSV로 쓴다. 주 표는 네 방법 시드 200~204(D-98), 처음 계획한 시드 200~202 표도
-함께 쓴다. 기본 정책은 D-35 규칙(aggregate.select_base_policy)으로 δ 0.112(D-98)와 사전등록 δ 0.379(D-94)
+만들어 results/spec4-main/에 CSV로 쓴다. 주 표는 네 방법 시드 200~204(D-104), 처음 계획한 시드 200~202 표도
+함께 쓴다. 기본 정책은 D-35 규칙(aggregate.select_base_policy)으로 δ 0.112(D-104)와 사전등록 δ 0.379(D-94)
 각각에서 고른다.
 
     uv run --locked python scripts/stage1_report.py
@@ -24,10 +24,10 @@ METHODS = {  # 표시 이름: 실행 ID 형식 (비용 순서 D-95, PPO 보조 �
     "PPO-argmax": "S1-PPO-ppo-ent005-main-s{}",
     "PPO 샘플링 (보조)": "S1-PPO-ppo-sample-main-s{}",
 }
-SEEDS = (200, 201, 202, 203, 204)  # D-98
+SEEDS = (200, 201, 202, 203, 204)  # D-104
 FIRST_SEEDS = (200, 201, 202)      # D-96
 COST_ORDER = ("MC Q", "SARSA", "Q-learning", "PPO-argmax")  # D-95
-DELTAS = {"D-98 (본 실험 편차, 주)": 0.112, "D-94 (선별 편차, 사전등록)": 0.379}
+DELTAS = {"D-104 (본 실험 편차, 주)": 0.112, "D-94 (선별 편차, 사전등록)": 0.379}
 OPPONENTS = ("Smart", "Greedy", "Random")
 
 

@@ -8,6 +8,9 @@ SMOKE-sarsa-smoke-s0,SMOKE,sarsa-smoke,0,rjqhd123,대기,,Spec 4-3 development s
 SMOKE-q-learning-smoke-s0,SMOKE,q-learning-smoke,0,,대기,,Spec 4-4 development smoke only; Q-09/Q-18 not frozen
 SMOKE-ppo-smoke-s0,SMOKE,ppo-smoke,0,,대기,,Spec 4-2 development smoke only; Q-09 not frozen
 SMOKE-ppo-sample-smoke-s0,SMOKE,ppo-sample-smoke,0,,대기,SMOKE-ppo-smoke-s0,Secondary sampling evaluation of the PPO smoke checkpoint (D-85·D-89)
+SMOKE-s2-oracle-smoke-s1,SMOKE,s2-oracle-smoke,1,,대기,,Spec 5-3 Oracle smoke only; seed 1 is the Oracle agreement reference of the other stage-2 smoke rows
+SMOKE-s2-b1-smoke-s0,SMOKE,s2-b1-smoke,0,,대기,SMOKE-s2-oracle-smoke-s1,Spec 5-2 belief B1 smoke only (development; not a research setting)
+SMOKE-s2-b2-smoke-s0,SMOKE,s2-b2-smoke,0,,대기,SMOKE-s2-oracle-smoke-s1,Spec 5-4 belief B2 smoke only (development; not a research setting)
 S1-PPO-ppo-ent000-screen-s0,S1-PPO,ppo-ent000-screen,0,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
 S1-PPO-ppo-ent000-screen-s1,S1-PPO,ppo-ent000-screen,1,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
 S1-PPO-ppo-ent001-screen-s0,S1-PPO,ppo-ent001-screen,0,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
@@ -71,13 +74,13 @@ S1-MC-mcq-v4-main-s202,S1-MC,mcq-v4-main,202,sion,완료,,1단계 본 실험 (D-
 S1-PPO-ppo-sample-main-s200,S1-PPO,ppo-sample-main,200,sion,완료,S1-PPO-ppo-ent005-main-s200,1단계 본 실험 PPO 샘플링 보조 평가 (D-89·D-96)
 S1-PPO-ppo-sample-main-s201,S1-PPO,ppo-sample-main,201,sion,완료,S1-PPO-ppo-ent005-main-s201,1단계 본 실험 PPO 샘플링 보조 평가 (D-89·D-96)
 S1-PPO-ppo-sample-main-s202,S1-PPO,ppo-sample-main,202,sion,완료,S1-PPO-ppo-ent005-main-s202,1단계 본 실험 PPO 샘플링 보조 평가 (D-89·D-96)
-S1-SARSA-sarsa-v3-main-s203,S1-SARSA,sarsa-v3-main,203,sion,완료,,1단계 기본 정책 추가 시드 (D-30·D-97)
-S1-SARSA-sarsa-v3-main-s204,S1-SARSA,sarsa-v3-main,204,sion,완료,,1단계 기본 정책 추가 시드 (D-30·D-97)
-S1-PPO-ppo-ent005-main-s203,S1-PPO,ppo-ent005-main,203,sion,완료,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
-S1-PPO-ppo-ent005-main-s204,S1-PPO,ppo-ent005-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
-S1-QL-ql-v1-main-s203,S1-QL,ql-v1-main,203,sion,완료,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
-S1-QL-ql-v1-main-s204,S1-QL,ql-v1-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
-S1-MC-mcq-v4-main-s203,S1-MC,mcq-v4-main,203,sion,완료,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
-S1-MC-mcq-v4-main-s204,S1-MC,mcq-v4-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
-S1-PPO-ppo-sample-main-s203,S1-PPO,ppo-sample-main,203,sion,완료,S1-PPO-ppo-ent005-main-s203,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-98)
-S1-PPO-ppo-sample-main-s204,S1-PPO,ppo-sample-main,204,sion,완료,S1-PPO-ppo-ent005-main-s204,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-98)
+S1-SARSA-sarsa-v3-main-s203,S1-SARSA,sarsa-v3-main,203,sion,완료,,1단계 기본 정책 추가 시드 (D-30·D-103)
+S1-SARSA-sarsa-v3-main-s204,S1-SARSA,sarsa-v3-main,204,sion,완료,,1단계 기본 정책 추가 시드 (D-30·D-103)
+S1-PPO-ppo-ent005-main-s203,S1-PPO,ppo-ent005-main,203,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-PPO-ppo-ent005-main-s204,S1-PPO,ppo-ent005-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-QL-ql-v1-main-s203,S1-QL,ql-v1-main,203,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-QL-ql-v1-main-s204,S1-QL,ql-v1-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-MC-mcq-v4-main-s203,S1-MC,mcq-v4-main,203,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-MC-mcq-v4-main-s204,S1-MC,mcq-v4-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
+S1-PPO-ppo-sample-main-s203,S1-PPO,ppo-sample-main,203,sion,완료,S1-PPO-ppo-ent005-main-s203,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-104)
+S1-PPO-ppo-sample-main-s204,S1-PPO,ppo-sample-main,204,sion,완료,S1-PPO-ppo-ent005-main-s204,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-104)

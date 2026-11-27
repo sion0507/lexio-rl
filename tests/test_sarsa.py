@@ -165,7 +165,9 @@ def test_checkpoint_resume_is_exact_including_optimizer_fifo_rng_and_behavior(tm
     env = LexioEnv()
     obs = env.reset(3, seed=19)
     actions = env.legal_actions()
-    assert restarted._training_action(obs, actions) == continuous._training_action(obs, actions)
+    # Trainers choose from the input encoded once at collection (D-99).
+    state = encode_observation(obs)
+    assert restarted._training_action(state, actions) == continuous._training_action(state, actions)
     assert restarted.rng.getstate() == continuous.rng.getstate()
     assert restarted.agent_factory()().select_action(obs, actions, Random(1)) == \
         continuous.agent_factory()().select_action(obs, actions, Random(2))
