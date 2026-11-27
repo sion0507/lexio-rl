@@ -105,3 +105,8 @@ Q15-B2-s2-b2-q15-w0-s0,Q15-B2,s2-b2-q15-w0,0,sion,완료,S2-Oracle-s2-oracle-s20
 Q15-B2-s2-b2-q15-w2500-s0,Q15-B2,s2-b2-q15-w2500,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 워밍업 단기 비교 (#48
 Q15-B2-s2-b2-q15-lr3e4-w0-s0,Q15-B2,s2-b2-q15-lr3e4-w0,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 다시 비교: 분류 모델 lr 0.0003 (#48
 Q15-B2-s2-b2-q15-lr3e4-w2500-s0,Q15-B2,s2-b2-q15-lr3e4-w2500,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 다시 비교: 분류 모델 lr 0.0003 (#48
+S2-B2-s2-b2-s200,S2-B2,s2-b2,200,sion,대기,S2-Oracle-s2-oracle-s200,2단계 필수 (#48, D-110·D-115)
+S2-B2-s2-b2-s201,S2-B2,s2-b2,201,sion,대기,S2-Oracle-s2-oracle-s200,2단계 필수 (#48, D-110·D-115)
+S2-B2-s2-b2-s202,S2-B2,s2-b2,202,sion,대기,S2-Oracle-s2-oracle-s200,2단계 필수 (#48, D-110·D-115)
+S2-B2-s2-b2-s203,S2-B2,s2-b2,203,sion,대기,S2-Oracle-s2-oracle-s200,2단계 필수 (#48, D-110·D-115)
+S2-B2-s2-b2-s204,S2-B2,s2-b2,204,sion,대기,S2-Oracle-s2-oracle-s200,2단계 필수 (#48, D-110·D-115)

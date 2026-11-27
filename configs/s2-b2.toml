@@ -1,0 +1,7 @@
+# 2단계 S2-B2 정식 설정 (#48, D-110·D-111·D-115): 기본 정책(PPO ppo-ent005-main) 설정 + belief 수준 B2.
+# 분류 모델 lr 0.0003(D-111), 배치 256, 버퍼 50,000결정, 워밍업 없음(Q-15, D-115).
+extends = "s2-b2-base"
+
+[trainer_options]
+belief_learning_rate = 0.0003
+belief_warmup_rounds = 0
