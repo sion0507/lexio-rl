@@ -73,3 +73,11 @@ S1-PPO-ppo-sample-main-s201,S1-PPO,ppo-sample-main,201,sion,완료,S1-PPO-ppo-en
 S1-PPO-ppo-sample-main-s202,S1-PPO,ppo-sample-main,202,sion,완료,S1-PPO-ppo-ent005-main-s202,1단계 본 실험 PPO 샘플링 보조 평가 (D-89·D-96)
 S1-SARSA-sarsa-v3-main-s203,S1-SARSA,sarsa-v3-main,203,sion,완료,,1단계 기본 정책 추가 시드 (D-30·D-97)
 S1-SARSA-sarsa-v3-main-s204,S1-SARSA,sarsa-v3-main,204,sion,완료,,1단계 기본 정책 추가 시드 (D-30·D-97)
+S1-PPO-ppo-ent005-main-s203,S1-PPO,ppo-ent005-main,203,sion,대기,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
+S1-PPO-ppo-ent005-main-s204,S1-PPO,ppo-ent005-main,204,sion,대기,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
+S1-QL-ql-v1-main-s203,S1-QL,ql-v1-main,203,sion,대기,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
+S1-QL-ql-v1-main-s204,S1-QL,ql-v1-main,204,sion,대기,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
+S1-MC-mcq-v4-main-s203,S1-MC,mcq-v4-main,203,sion,대기,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
+S1-MC-mcq-v4-main-s204,S1-MC,mcq-v4-main,204,sion,대기,,1단계 본 실험 추가 시드 (D-98): 네 방법 시드 5개
+S1-PPO-ppo-sample-main-s203,S1-PPO,ppo-sample-main,203,sion,대기,S1-PPO-ppo-ent005-main-s203,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-98)
+S1-PPO-ppo-sample-main-s204,S1-PPO,ppo-sample-main,204,sion,대기,S1-PPO-ppo-ent005-main-s204,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-98)

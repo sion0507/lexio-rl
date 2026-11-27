@@ -1,0 +1,13 @@
+focal,opponent,seats,n_seeds,mean_score,ci95_low,ci95_high,win_rate
+PPO,MC,focal 1 + opponent 2,3,1.0136,0.1897,1.8375,0.4540
+PPO,SARSA,focal 1 + opponent 2,3,0.0369,-0.7498,0.8236,0.3573
+PPO,QL,focal 1 + opponent 2,3,0.2620,-0.5609,1.0849,0.3983
+MC,PPO,focal 1 + opponent 2,3,-0.6866,-1.9830,0.6099,0.2270
+MC,SARSA,focal 1 + opponent 2,3,-0.7568,-1.5631,0.0495,0.2497
+MC,QL,focal 1 + opponent 2,3,-0.7367,-0.9694,-0.5039,0.2794
+SARSA,PPO,focal 1 + opponent 2,3,0.0302,-1.2443,1.3046,0.3136
+SARSA,MC,focal 1 + opponent 2,3,0.9139,0.2766,1.5511,0.4285
+SARSA,QL,focal 1 + opponent 2,3,0.2853,0.0344,0.5363,0.3790
+QL,PPO,focal 1 + opponent 2,3,-0.0449,-1.0631,0.9734,0.2806
+QL,MC,focal 1 + opponent 2,3,0.5884,0.5322,0.6447,0.3846
+QL,SARSA,focal 1 + opponent 2,3,-0.0809,-0.3613,0.1996,0.2971
