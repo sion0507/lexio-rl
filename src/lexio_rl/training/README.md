@@ -99,3 +99,8 @@ public MLP; the policy stores the input it saw at collection time (D-99).
 - The final evaluation adds `phase.csv` (all stage-2 runs, D-100) and `belief.csv` (B1/B2).
 - Smoke rows: `SMOKE-s2-oracle-smoke-s1` first, then `SMOKE-s2-b1-smoke-s0` and
   `SMOKE-s2-b2-smoke-s0` (`run <ID> --quick`). These configs are not research settings (#48).
+- S2-B0 (`trainer = "b0_probe"`, D-107): `depends_on` = the seed's stage-1 B0 run and the
+  S2-Oracle seed 1 run. The B0 policy is rebuilt by its own stage-1 trainer and frozen; a linear
+  probe learns owner probabilities for `total_rounds` self-play rounds, then the unchanged B0 agent
+  is evaluated again and the hook writes `phase.csv` and `probe.csv`. The run list check requires
+  the B0 run's seed and its `num_players`/opponents/`final_deals` (official and quick). Smoke: `SMOKE-s2-b0-smoke-s0`.

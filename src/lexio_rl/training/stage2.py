@@ -22,23 +22,20 @@ from lexio_rl.belief_metrics import BeliefAccuracy, BeliefSource
 from lexio_rl.evaluation import DecisionRecord, evaluate
 from lexio_rl.experiments.interfaces import TrainingContext
 from lexio_rl.phase import PhaseObserver
+from lexio_rl.stage2_names import (
+    BELIEF_FILE, LEVEL_LABELS, ORACLE_REFERENCE_OPTION, PHASE_FILE, RESULT_FILES, SELFPLAY_DEALS_OPTION,
+)
 from .belief_input import B1, B2, NONE, ORACLE, StateEncoder, belief_level
 from .network import LexioActionScorer, encode_action
 
-ORACLE_REFERENCE_OPTION = "oracle_reference"
 # Checkpoint files of the trainers that can produce an Oracle reference.
 REFERENCE_CHECKPOINTS = ("mc_q.pt", "sarsa.pt", "q_learning.pt")
-PHASE_FILE = "phase.csv"
-BELIEF_FILE = "belief.csv"
 SMART = "Smart"
-SELFPLAY_DEALS_OPTION = "belief_selfplay_deals"
 
 
 def stage2_result_files(level: str) -> tuple[str, ...]:
     """Result files the final-evaluation hook of a belief level writes (D-100~D-102)."""
-    if level == NONE:
-        return ()
-    return (PHASE_FILE, BELIEF_FILE) if level in (B1, B2) else (PHASE_FILE,)
+    return () if level == NONE else RESULT_FILES[LEVEL_LABELS[level]]
 
 
 def selfplay_deals(options: Mapping[str, Any], level: str) -> int | None:
@@ -126,6 +123,7 @@ class Stage2EvaluationHook:
         agent_factory: Callable[[], Any] | None = None,
         num_players: int = 3,
         selfplay_deals: int | None = None,
+        belief_file: str = BELIEF_FILE,
     ) -> None:
         self.phase = PhaseObserver(reference)
         self.accuracy = BeliefAccuracy(belief_sources) if belief_sources else None
@@ -134,7 +132,8 @@ class Stage2EvaluationHook:
         self.agent_factory = agent_factory
         self.num_players = num_players
         self.selfplay_deals = selfplay_deals
-        self.result_files: tuple[str, ...] = (PHASE_FILE,) + ((BELIEF_FILE,) if self.accuracy else ())
+        self.belief_file = belief_file
+        self.result_files: tuple[str, ...] = (PHASE_FILE,) + ((belief_file,) if self.accuracy else ())
 
     def observe(self, record: DecisionRecord) -> None:
         self.phase(record)
@@ -154,4 +153,4 @@ class Stage2EvaluationHook:
         with tempfile.TemporaryDirectory() as scratch:
             evaluate(self.agent_factory, [self.agent_factory], scratch, num_players=self.num_players,
                      num_deals=self.selfplay_deals, observer=lambda record: self._add("selfplay", record))
-        self.accuracy.write(directory / BELIEF_FILE)
+        self.accuracy.write(directory / self.belief_file)

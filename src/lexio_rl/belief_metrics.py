@@ -17,13 +17,11 @@ from numpy.typing import NDArray
 from .belief import belief_accuracy
 from .environment import Observation, PublicHistory
 from .phase import PHASE_CELLS, phase_cell
+from .stage2_names import BELIEF_FILE_COLUMNS
 
 CONTEXTS = ("selfplay", "smart")
 ALL = ("all", "all", "all")
-BELIEF_COLUMNS = (
-    "agent", "context", "source", "min_opponent_tiles", "situation", "has_one_or_two",
-    "decisions", "tile_log_likelihood", "count_error",
-)
+BELIEF_COLUMNS = BELIEF_FILE_COLUMNS
 # Owner probabilities (60 x 4, tile-major) from my observation and the public history only.
 BeliefSource = Callable[[Observation, PublicHistory], NDArray[np.floating]]
 

@@ -76,6 +76,7 @@ from .run_list import (
     parse_run_list,
     set_status,
 )
+from .stage2_runs import check_b0_probe_runs
 
 # 정식 실행에서 "내가 이 실행의 담당자인지" 확인할 때 쓰는 환경 변수 (D-76).
 OWNER_ENV = "LEXIO_OWNER"
@@ -106,6 +107,7 @@ def load_checked_run_list(paths: RepoPaths) -> list[RunSpec]:
     """실행 목록을 읽고, 목록이 가리키는 설정 파일까지 모두 검사한다. 목록을 읽는 모든 명령이 이 함수를 쓴다."""
     runs = load_run_list(paths.run_list)
     validate_all_configs((r.config for r in runs), paths.configs)
+    check_b0_probe_runs(runs, paths.configs)
     return runs
 
 
