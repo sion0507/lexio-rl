@@ -1,0 +1,4 @@
+﻿quantity,estimate,difference,difference_ci95_low,difference_ci95_high,welch_df,note
+delta,0.2178,0.2178,-0.1482,0.5838,7.05,
+R_B1,,0.0100,-0.3777,0.3978,5.92,숨은 정보 가치가 작음 (Δ 구간이 0을 포함)
+R_B2,,0.1525,-0.2271,0.5322,7.45,숨은 정보 가치가 작음 (Δ 구간이 0을 포함)

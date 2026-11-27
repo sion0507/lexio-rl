@@ -105,10 +105,10 @@ Q15-B2-s2-b2-q15-w0-s0,Q15-B2,s2-b2-q15-w0,0,sion,완료,S2-Oracle-s2-oracle-s20
 Q15-B2-s2-b2-q15-w2500-s0,Q15-B2,s2-b2-q15-w2500,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 워밍업 단기 비교 (#48
 Q15-B2-s2-b2-q15-lr3e4-w0-s0,Q15-B2,s2-b2-q15-lr3e4-w0,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 다시 비교: 분류 모델 lr 0.0003 (#48
 Q15-B2-s2-b2-q15-lr3e4-w2500-s0,Q15-B2,s2-b2-q15-lr3e4-w2500,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 다시 비교: 분류 모델 lr 0.0003 (#48
-S2-B2-s2-b2-s200,S2-B2,s2-b2,200,sion,실행 중,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
-S2-B2-s2-b2-s201,S2-B2,s2-b2,201,sion,실행 중,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
-S2-B2-s2-b2-s202,S2-B2,s2-b2,202,sion,실행 중,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
-S2-B2-s2-b2-s203,S2-B2,s2-b2,203,sion,실행 중,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
-S2-B2-s2-b2-s204,S2-B2,s2-b2,204,sion,실행 중,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
-X2-Long-x2-b0-long-s200,X2-Long,x2-b0-long,200,sion,대기,,긴 학습 보완 (Q-23, D-116): B0 300,000라운드
-X2-Long-x2-oracle-long-s200,X2-Long,x2-oracle-long,200,sion,대기,S2-Oracle-s2-oracle-s200,긴 학습 보완 (Q-23, D-116): Oracle 300,000라운드
+S2-B2-s2-b2-s200,S2-B2,s2-b2,200,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B2-s2-b2-s201,S2-B2,s2-b2,201,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B2-s2-b2-s202,S2-B2,s2-b2,202,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B2-s2-b2-s203,S2-B2,s2-b2,203,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B2-s2-b2-s204,S2-B2,s2-b2,204,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+X2-Long-x2-b0-long-s200,X2-Long,x2-b0-long,200,sion,실행 중,,긴 학습 보완 (Q-23
+X2-Long-x2-oracle-long-s200,X2-Long,x2-oracle-long,200,sion,실행 중,S2-Oracle-s2-oracle-s200,긴 학습 보완 (Q-23
