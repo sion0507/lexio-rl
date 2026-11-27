@@ -80,4 +80,4 @@ V1~V5는 D-86(ε 30%는 1.0 → 0.05를 실행 길이의 30% 동안 감소, 버�
 ## 4. 본 실험(스펙 4-6, #32) 전에 남은 것
 
 - 본 실험 실행 줄(시드 200~204, D-91)과 설정 파일(D-93 최종 설정 × 30,000라운드), PPO 샘플링 보조 평가 줄(`ppo_sample`, D-89)을 추가한다(Q-21).
-- Q-19 계산 비용 순서를 확정한다. 측정값(4개 동시, [spec4-pre-tuning/timing.csv](../spec4-pre-tuning/timing.csv)): MC Q 0.051 < SARSA 0.063 ≈ Q-learning 0.064 < PPO 0.071초/라운드. SARSA와 Q-learning은 1% 차이라 정할 방법을 함께 정해야 한다.
+- ~~Q-19 계산 비용 순서~~ → D-95로 확정: MC Q < SARSA < Q-learning < PPO(실측, [spec4-pre-tuning/timing.csv](../spec4-pre-tuning/timing.csv)). SARSA와 Q-learning은 약 1% 차이라는 한계를 함께 기록함.
