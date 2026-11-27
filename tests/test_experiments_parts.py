@@ -86,3 +86,19 @@ def test_real_harness_through_adapter(tmp_path):
         assert summaries[0].rounds == 6
         outputs.append((without_timing(tmp_path / name / "eval.csv"), without_timing(tmp_path / name / "eval_deals.csv.gz")))
     assert outputs[0] == outputs[1]     # 결정 시간(마지막 열)만 컴퓨터 속도에 따라 다름
+
+
+def test_concurrent_status_updates_keep_every_change(tmp_path):
+    """Several runs on one machine set their status at once (stage-2 parallel runs, #48)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from lexio_rl.experiments.run_list import COLUMNS, load_run_list, set_status
+
+    path = tmp_path / "runs.csv"
+    ids = [f"FAKE-fake-smoke-s{seed}" for seed in range(12)]
+    path.write_text(",".join(COLUMNS) + "\n" + "".join(
+        f"{run_id},FAKE,fake-smoke,{seed},,대기,,\n" for seed, run_id in enumerate(ids)), encoding="utf-8")
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        list(pool.map(lambda run_id: set_status(path, run_id, "실행 중"), ids))
+    assert {run.status for run in load_run_list(path)} == {"실행 중"}
+    assert not path.with_name("runs.csv.lock").exists()

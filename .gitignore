@@ -13,6 +13,8 @@ checkpoints/
 *.pt
 *.pth
 wandb/
+experiments/runs.csv.lock
+experiments/runs.csv.tmp
 
 # 비밀값
 .env
