@@ -34,6 +34,13 @@ SMART = "Smart"
 SELFPLAY_DEALS_OPTION = "belief_selfplay_deals"
 
 
+def stage2_result_files(level: str) -> tuple[str, ...]:
+    """Result files the final-evaluation hook of a belief level writes (D-100~D-102)."""
+    if level == NONE:
+        return ()
+    return (PHASE_FILE, BELIEF_FILE) if level in (B1, B2) else (PHASE_FILE,)
+
+
 def selfplay_deals(options: Mapping[str, Any], level: str) -> int | None:
     """B1/B2 need the number of evaluation deals of the self-play accuracy context."""
     value = options.get(SELFPLAY_DEALS_OPTION)

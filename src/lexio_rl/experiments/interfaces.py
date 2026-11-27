@@ -75,8 +75,9 @@ class FinalEvaluationHook(Protocol):
     """2단계 학습기가 `final_evaluation_hook()`으로 주는 최종 평가 훅 (스펙 5, 선택).
 
     실행기는 최종 평가 때 `observe`를 평가 하네스의 결정 관찰기로 넘기고(D-97), 평가가 끝나면
-    `write(결과 폴더)`를 부른다. `result_files`는 훅이 쓰는 파일 이름으로, 최종 체크포인트만 남은
-    실행을 마무리할 때 빠진 파일이 있는지 보는 데 쓴다. 훅은 최종 평가마다 새로 만든다.
+    `write(결과 폴더)`를 부른다. `result_files`는 훅이 쓰는 파일 이름이다. 훅은 최종 평가마다 새로 만든다.
+    최종 체크포인트만 남은 실행을 마무리할 때는 학습기를 만들기 전에 빠진 파일을 확인하도록, 학습기
+    클래스가 같은 이름들을 `final_result_files(trainer_options)`(정적 메서드)로도 알려 준다.
     """
 
     result_files: tuple[str, ...]

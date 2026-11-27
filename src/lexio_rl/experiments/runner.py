@@ -274,6 +274,12 @@ class _Session:
         return RunOutcome(self.run.run_id, self.result_dir, rounds_done)
 
 
+def final_result_files(config: ExperimentConfig) -> tuple[str, ...]:
+    """최종 평가 훅이 쓰는 파일 이름. 학습기(클래스)의 `final_result_files(옵션)`이 없으면 없음."""
+    names = getattr(get_trainer_factory(config.trainer), "final_result_files", None)
+    return tuple(names(config.trainer_options)) if callable(names) else ()
+
+
 def final_evaluation_hook(trainer: Trainer) -> FinalEvaluationHook | None:
     """학습기가 주는 최종 평가 훅. 1단계 학습기처럼 없으면 None이고 최종 평가는 예전과 같다."""
     make_hook = getattr(trainer, "final_evaluation_hook", None)
@@ -464,17 +470,17 @@ def _complete_from_final(
     meta = session.meta
     meta["started_at"] = previous_meta.get("started_at", meta["started_at"])
     meta["resumed"] = [*previous_meta.get("resumed", []), {"rounds": int(final["rounds_done"]), "at": now_iso(), "finalize_only": True}]
-    recorder = CsvRecorder(session.log_dir, truncate_after=int(final["rounds_done"]))
-    try:
-        trainer = session.make_trainer(recorder, dependency_checkpoints)
-        # 2단계 학습기는 최종 평가 훅의 결과 파일(phase.csv 등)도 최종 평가의 일부로 본다.
-        hook = final_evaluation_hook(trainer)
-        required = ("eval.csv", "eval_deals.csv.gz", *(hook.result_files if hook is not None else ()))
-        if missing_result_files(session.result_dir, required):
+    # 2단계 학습기는 최종 평가 훅의 결과 파일(phase.csv 등)도 최종 평가의 일부로 본다.
+    # 1단계 학습기는 추가 파일이 없으므로 예전처럼 eval 파일이 빠졌을 때만 학습기를 만든다.
+    required = ("eval.csv", "eval_deals.csv.gz", *final_result_files(session.config))
+    if missing_result_files(session.result_dir, required):
+        recorder = CsvRecorder(session.log_dir, truncate_after=int(final["rounds_done"]))
+        try:
+            trainer = session.make_trainer(recorder, dependency_checkpoints)
             trainer.load(session.store.final_dir(run_id))
             session.final_evaluation(trainer)
-    finally:
-        recorder.close()
+        finally:
+            recorder.close()
     return session.finish(int(final["rounds_done"]), float(final["train_seconds"]))
 
 

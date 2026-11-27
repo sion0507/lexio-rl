@@ -199,3 +199,11 @@ def test_final_hook_writes_belief_csv_for_smart_and_selfplay(tmp_path, level, so
 
 def test_oracle_hook_has_no_belief_csv(tmp_path):
     assert make(MonteCarloQTrainer, tmp_path, "oracle").final_evaluation_hook().result_files == ("phase.csv",)
+
+
+@pytest.mark.parametrize("level", [None, "b1", "b2", "oracle"])
+def test_static_result_files_match_the_hook(tmp_path, level):
+    trainer = make(MonteCarloQTrainer, tmp_path, level)
+    hook = trainer.final_evaluation_hook()
+    assert MonteCarloQTrainer.final_result_files(trainer.context.options) == (
+        () if hook is None else hook.result_files)

@@ -196,8 +196,7 @@ def belief_accuracy(
         raise ValueError("Expected 60 x 4 owner probabilities")
     owners = true_owners(observation, true_hands)
     unseen = owners >= 0
-    with np.errstate(divide="ignore"):
-        log_likelihood = float(np.log(probabilities[unseen, owners[unseen]]).mean())
+    log_likelihood = float(np.log(probabilities[unseen, owners[unseen]]).mean())
     opponents = opponent_count(observation)
     actual = np.zeros((MAX_OPPONENTS, NUMBER_COUNT))
     for slot in range(opponents):

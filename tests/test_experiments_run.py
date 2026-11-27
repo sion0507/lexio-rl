@@ -274,6 +274,31 @@ def test_final_checkpoint_without_finish_record_is_completed(repo, monkeypatch):
     assert status_of(repo, "A-tiny-s0") == "완료"
 
 
+def test_finalize_with_all_files_does_not_build_the_trainer(repo, monkeypatch):
+    """Stage-1 path (no final-evaluation hook files): nothing to redo, so no trainer is built."""
+    from lexio_rl.experiments.fake import FakeTrainer
+    from lexio_rl.experiments.registry import TRAINERS
+
+    install_stub_harness(monkeypatch)
+    repo.cli("run", "A-tiny-s0")
+    result = repo.result("A-tiny-s0")
+    meta = read_meta(result)
+    meta.update(finished_at=None, status="running")
+    (result / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    built = []
+
+    class Counting(FakeTrainer):
+        def __init__(self, context):
+            built.append(context.run_id)
+            super().__init__(context)
+
+    monkeypatch.setitem(TRAINERS, "fake", Counting)
+    code, out, err = repo.cli("run", "A-tiny-s0")
+    assert code == 0, err
+    assert "마무리만" in out and built == []
+    assert read_meta(result)["finished_at"]
+
+
 def test_final_checkpoint_without_curve_is_refused(repo, monkeypatch):
     """curve.csv는 최종 체크포인트보다 먼저 쓰이므로, 없으면 빈 곡선으로 채워 완료 처리하지 않는다."""
     install_stub_harness(monkeypatch)

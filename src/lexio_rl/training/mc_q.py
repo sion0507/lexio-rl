@@ -27,6 +27,7 @@ from .network import LexioActionScorer, encode_action
 from .rng_state import restore_torch_rng, torch_rng_snapshot
 from .stage2 import (
     GreedyReference, Stage2EvaluationHook, load_oracle_reference, oracle_reference_run, selfplay_deals,
+    stage2_result_files,
 )
 
 CHECKPOINT_FILE = "mc_q.pt"
@@ -173,13 +174,18 @@ class MonteCarloQTrainer:
             return state
         state = self.belief.encode_env(observation, env)
         if level == B1:
-            with np.errstate(divide="ignore"):
-                log_baseline = np.log(baseline_owner_probabilities(observation))
-            self._track(log_baseline, observation, env.true_hands())
+            owners = true_owners(observation, env.true_hands())
+            unseen = owners >= 0
+            # The actual owner holds the tile, so its share n_j / |U| is positive.
+            baseline = baseline_owner_probabilities(observation)[unseen, owners[unseen]]
+            self._add_curve_point(float(np.log(baseline).mean()))
         return state
 
     def _track(self, log_probabilities, observation: Observation, hands) -> None:
-        self._curve_log_likelihood[0] += tile_log_likelihood(log_probabilities, true_owners(observation, hands))
+        self._add_curve_point(tile_log_likelihood(log_probabilities, true_owners(observation, hands)))
+
+    def _add_curve_point(self, log_likelihood: float) -> None:
+        self._curve_log_likelihood[0] += log_likelihood
         self._curve_log_likelihood[1] += 1
 
     def belief_accuracy(self) -> float | None:
@@ -343,6 +349,11 @@ class MonteCarloQTrainer:
     def agent_factory(self) -> AgentFactory:
         # A fresh agent wrapper is required for each evaluated seat.
         return lambda: MonteCarloQAgent(self.model, self.belief)
+
+    @staticmethod
+    def final_result_files(options: Mapping[str, object]) -> tuple[str, ...]:
+        """Files the final-evaluation hook writes, known before building the trainer."""
+        return stage2_result_files(belief_level(options))
 
     def final_evaluation_hook(self) -> Stage2EvaluationHook | None:
         """Stage-2 runs add phase.csv to the final evaluation (Spec 5-3); stage 1 adds nothing."""

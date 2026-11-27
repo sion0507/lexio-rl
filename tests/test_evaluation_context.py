@@ -22,6 +22,11 @@ GOLDEN = {
                    "4bbb842e5f9d1382fa28fa97c00e764d21a6c42a3ba989ab66a55519084ed0db"),
     "MCQ": ("1045c39ec0735eaebc0b214a6290efd4fcdc700a491a5b9d34f344ef45750e89",
             "0b2b2a213c43371abbf2a9002213a9c8735220bce81d9a6f7fdf3645ea55f000"),
+    # torch.manual_seed(1) / (2), dim 32: produced by the main branch before Spec 5.
+    "SARSA": ("903575cb52f18f97f399f87a75c729ac4b092054c732ed43a97ad139824c9497",
+              "0e1a6286c9896e5ff5780304cdd058627f00172226ae24fc111304197e85ba70"),
+    "Q-learning": ("ce52acbd5a5f9a9d2176a65768a5d1b16d27388c7ad48bcd99e0a1177ed14d3e",
+                   "e176bfd893986ce203ff84fe204e3c9cfc452893577fc3dbfc637536101c7215"),
 }
 OPPONENTS = [RandomAgent, GreedyAgent, SmartAgent]
 
@@ -62,6 +67,21 @@ def test_stage1_policy_matches_pre_extension_bytes(tmp_path, fixed_clock):
     evaluate(lambda: MonteCarloQAgent(model), OPPONENTS, tmp_path, num_deals=4,
              observer=CountingObserver())
     assert hashes(tmp_path) == GOLDEN["MCQ"]
+
+
+@pytest.mark.parametrize("name,module,agent,seed", [
+    ("SARSA", "sarsa", "SarsaAgent", 1), ("Q-learning", "q_learning", "QLearningAgent", 2),
+])
+def test_td_policies_match_pre_extension_bytes(tmp_path, fixed_clock, name, module, agent, seed):
+    torch = pytest.importorskip("torch")
+    import importlib
+    from lexio_rl.training.network import LexioActionScorer
+
+    cls = getattr(importlib.import_module(f"lexio_rl.training.{module}"), agent)
+    torch.manual_seed(seed)
+    model = LexioActionScorer(dim=32, heads=4)
+    evaluate(lambda: cls(model), OPPONENTS, tmp_path, num_deals=4, observer=CountingObserver())
+    assert hashes(tmp_path) == GOLDEN[name]
 
 
 class Recorder:

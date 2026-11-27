@@ -172,3 +172,25 @@ def test_s2_b2_quick_run_with_warmup_writes_belief_and_resumes_exactly(repo, mon
     assert all(int(row["decisions"]) == smart_decisions for row in smart_all)
     log = csv_rows(quick / resume_id / "logs" / "train_log.csv")
     assert any(row["key"] == "b2_classifier_loss" for row in log)
+
+
+def test_s2_oracle_quick_run_resumes_exactly(repo, monkeypatch):
+    repo.write("configs/mc-q-smoke.toml", small_base())
+    full_id, resume_id = "SMOKE-s2-oracle-continuous-s1", "SMOKE-s2-oracle-resumed-s1"
+    for run_id, name in ((full_id, "s2-oracle-continuous"), (resume_id, "s2-oracle-resumed")):
+        # Each seed-1 Oracle run is its own agreement reference (D-101).
+        repo.write(f"configs/{name}.toml",
+                   stage2_config("s2-oracle-smoke").replace("SMOKE-s2-oracle-smoke-s1", run_id))
+    repo.write_runs([
+        (full_id, "SMOKE", "s2-oracle-continuous", 1, "", ""),
+        (resume_id, "SMOKE", "s2-oracle-resumed", 1, "", ""),
+    ])
+    quick = interrupted_then_resumed(repo, monkeypatch, full_id, resume_id)
+    snapshots = [torch.load(quick / "checkpoints" / run_id / "final" / "mc_q.pt", weights_only=True)
+                 for run_id in (full_id, resume_id)]
+    snapshots[0]["options"].pop("oracle_reference")
+    snapshots[1]["options"].pop("oracle_reference")
+    equal_nested(*snapshots)
+    assert csv_rows(quick / resume_id / "curve.csv") == csv_rows(quick / full_id / "curve.csv")
+    assert csv_rows(quick / resume_id / "phase.csv") == csv_rows(quick / full_id / "phase.csv")
+    assert not (quick / resume_id / "belief.csv").exists()
