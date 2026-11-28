@@ -12,6 +12,9 @@ SMOKE-s2-oracle-smoke-s1,SMOKE,s2-oracle-smoke,1,,대기,,Spec 5-3 Oracle smoke 
 SMOKE-s2-b1-smoke-s0,SMOKE,s2-b1-smoke,0,,대기,SMOKE-s2-oracle-smoke-s1,Spec 5-2 belief B1 smoke only (development; not a research setting)
 SMOKE-s2-b2-smoke-s0,SMOKE,s2-b2-smoke,0,,대기,SMOKE-s2-oracle-smoke-s1,Spec 5-4 belief B2 smoke only (development; not a research setting)
 SMOKE-s2-b0-smoke-s0,SMOKE,s2-b0-smoke,0,,대기,SMOKE-mc-q-smoke-s0;SMOKE-s2-oracle-smoke-s1,Spec 5-5 B0 probing smoke only; B0 = the MC Q smoke run (development; not a research setting)
+SMOKE-s2-ppo-oracle-smoke-s1,SMOKE,s2-ppo-oracle-smoke,1,,대기,,Spec 5-7 PPO Oracle smoke only; seed 1 is the Oracle agreement reference of the other PPO stage-2 smoke rows
+SMOKE-s2-ppo-b1-smoke-s0,SMOKE,s2-ppo-b1-smoke,0,,대기,SMOKE-s2-ppo-oracle-smoke-s1,Spec 5-7 PPO belief B1 smoke only (development; not a research setting)
+SMOKE-s2-ppo-b2-smoke-s0,SMOKE,s2-ppo-b2-smoke,0,,대기,SMOKE-s2-ppo-oracle-smoke-s1,Spec 5-7 PPO belief B2 smoke only (development; not a research setting)
 S1-PPO-ppo-ent000-screen-s0,S1-PPO,ppo-ent000-screen,0,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
 S1-PPO-ppo-ent000-screen-s1,S1-PPO,ppo-ent000-screen,1,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
 S1-PPO-ppo-ent001-screen-s0,S1-PPO,ppo-ent001-screen,0,sion,완료,,1단계 튜닝 선별 (D-86·D-91): 7
@@ -85,3 +88,27 @@ S1-MC-mcq-v4-main-s203,S1-MC,mcq-v4-main,203,sion,완료,,1단계 본 실험 추
 S1-MC-mcq-v4-main-s204,S1-MC,mcq-v4-main,204,sion,완료,,1단계 본 실험 추가 시드 (D-104): 네 방법 시드 5개
 S1-PPO-ppo-sample-main-s203,S1-PPO,ppo-sample-main,203,sion,완료,S1-PPO-ppo-ent005-main-s203,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-104)
 S1-PPO-ppo-sample-main-s204,S1-PPO,ppo-sample-main,204,sion,완료,S1-PPO-ppo-ent005-main-s204,1단계 본 실험 PPO 샘플링 보조 평가 추가 시드 (D-89·D-104)
+S2-Oracle-s2-oracle-s200,S2-Oracle,s2-oracle,200,sion,완료,,2단계 필수 (#48
+S2-Oracle-s2-oracle-s201,S2-Oracle,s2-oracle,201,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-Oracle-s2-oracle-s202,S2-Oracle,s2-oracle,202,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-Oracle-s2-oracle-s203,S2-Oracle,s2-oracle,203,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-Oracle-s2-oracle-s204,S2-Oracle,s2-oracle,204,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B1-s2-b1-s200,S2-B1,s2-b1,200,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B1-s2-b1-s201,S2-B1,s2-b1,201,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B1-s2-b1-s202,S2-B1,s2-b1,202,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B0-s2-b0-s200,S2-B0,s2-b0,200,sion,완료,S1-PPO-ppo-ent005-main-s200;S2-Oracle-s2-oracle-s200,2단계 필수 B0 probing (#48
+S2-B0-s2-b0-s201,S2-B0,s2-b0,201,sion,완료,S1-PPO-ppo-ent005-main-s201;S2-Oracle-s2-oracle-s200,2단계 필수 B0 probing (#48
+S2-B0-s2-b0-s202,S2-B0,s2-b0,202,sion,완료,S1-PPO-ppo-ent005-main-s202;S2-Oracle-s2-oracle-s200,2단계 필수 B0 probing (#48
+S2-B0-s2-b0-s203,S2-B0,s2-b0,203,sion,완료,S1-PPO-ppo-ent005-main-s203;S2-Oracle-s2-oracle-s200,2단계 필수 B0 probing (#48
+S2-B0-s2-b0-s204,S2-B0,s2-b0,204,sion,완료,S1-PPO-ppo-ent005-main-s204;S2-Oracle-s2-oracle-s200,2단계 필수 B0 probing (#48
+Q15-B2-s2-b2-q15-w0-s0,Q15-B2,s2-b2-q15-w0,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 워밍업 단기 비교 (#48
+Q15-B2-s2-b2-q15-w2500-s0,Q15-B2,s2-b2-q15-w2500,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 워밍업 단기 비교 (#48
+Q15-B2-s2-b2-q15-lr3e4-w0-s0,Q15-B2,s2-b2-q15-lr3e4-w0,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 다시 비교: 분류 모델 lr 0.0003 (#48
+Q15-B2-s2-b2-q15-lr3e4-w2500-s0,Q15-B2,s2-b2-q15-lr3e4-w2500,0,sion,완료,S2-Oracle-s2-oracle-s200,Q-15 다시 비교: 분류 모델 lr 0.0003 (#48
+S2-B2-s2-b2-s200,S2-B2,s2-b2,200,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B2-s2-b2-s201,S2-B2,s2-b2,201,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B2-s2-b2-s202,S2-B2,s2-b2,202,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B2-s2-b2-s203,S2-B2,s2-b2,203,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+S2-B2-s2-b2-s204,S2-B2,s2-b2,204,sion,완료,S2-Oracle-s2-oracle-s200,2단계 필수 (#48
+X2-Long-x2-b0-long-s200,X2-Long,x2-b0-long,200,sion,실행 중,,긴 학습 보완 (Q-23
+X2-Long-x2-oracle-long-s200,X2-Long,x2-oracle-long,200,sion,실행 중,S2-Oracle-s2-oracle-s200,긴 학습 보완 (Q-23

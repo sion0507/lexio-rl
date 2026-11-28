@@ -1,0 +1,7 @@
+# 2단계 S2-Oracle 정식 설정 (#48, D-110): 기본 정책(PPO ppo-ent005-main, D-105) 설정을 그대로 쓰고 belief 수준만 바꿈.
+# 시드 200 실행이 Oracle 일치율 기준이고(D-101), 다른 모든 2단계 실행의 선행 실행임.
+extends = "ppo-ent005-main"
+
+[trainer_options]
+belief_level = "oracle"
+oracle_reference = "S2-Oracle-s2-oracle-s200"

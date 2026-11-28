@@ -1,0 +1,5 @@
+# Q-15 다시 비교 (#48, D-111): s2-b2-q15-w0 그대로, 분류 모델 학습률만 0.001 → 0.0003.
+extends = "s2-b2-q15-w0"
+
+[trainer_options]
+belief_learning_rate = 0.0003

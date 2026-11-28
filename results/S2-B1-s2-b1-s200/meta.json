@@ -1,0 +1,75 @@
+{
+  "run_id": "S2-B1-s2-b1-s200",
+  "experiment": "S2-B1",
+  "config_name": "s2-b1",
+  "config": {
+    "name": "s2-b1",
+    "extends_chain": [
+      "s1-base",
+      "s1-ppo-base",
+      "ppo-ent005-screen",
+      "ppo-ent005-confirm",
+      "ppo-ent005-main",
+      "s2-b1"
+    ],
+    "trainer": "ppo",
+    "num_players": 3,
+    "total_rounds": 30000,
+    "eval_interval": 2500,
+    "evaluation": {
+      "opponents": [
+        "Random",
+        "Greedy",
+        "Smart"
+      ],
+      "curve_deals": 300,
+      "final_deals": 3334
+    },
+    "trainer_options": {
+      "model_dim": 256,
+      "attention_heads": 4,
+      "learning_rate": 0.0003,
+      "rounds_per_update": 64,
+      "epochs": 4,
+      "minibatch_size": 256,
+      "clip_epsilon": 0.2,
+      "gae_lambda": 0.95,
+      "value_coef": 288.0,
+      "max_grad_norm": 0.5,
+      "entropy_coef": 0.05,
+      "belief_level": "b1",
+      "oracle_reference": "S2-Oracle-s2-oracle-s200",
+      "belief_selfplay_deals": 300
+    },
+    "quick": false
+  },
+  "seed": 200,
+  "owner": "sion",
+  "run_by": "sion",
+  "depends_on": [
+    "S2-Oracle-s2-oracle-s200"
+  ],
+  "git": {
+    "commit": "57471ad3392cedb52d302693e17060f5c7094565",
+    "dirty_paths": []
+  },
+  "allow_dirty": false,
+  "ignore_owner": false,
+  "device_name": "cuda",
+  "device": "cuda (NVIDIA GeForce RTX 5070 Ti)",
+  "os": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "packages": {
+    "lexio-rl": "0.1.0",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cu132"
+  },
+  "evaluator": "harness",
+  "checkpoint_location": "/home/sion/Documents/projects/RL_projects/Lexio_rl/checkpoints",
+  "started_at": "2026-11-27T12:31:15+00:00",
+  "finished_at": "2026-11-27T13:58:47+00:00",
+  "total_train_seconds": 3130.046,
+  "rounds_done": 30000,
+  "resumed": [],
+  "status": "finished"
+}

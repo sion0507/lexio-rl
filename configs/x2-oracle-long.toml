@@ -1,0 +1,5 @@
+# 긴 학습 보완 실험 (Q-23·D-116): S2-Oracle 설정을 300,000라운드로. B0 긴 학습과 짝. 탐색적 결과.
+# Oracle 일치율 기준은 기존 S2-Oracle-s2-oracle-s200 그대로.
+extends = "s2-oracle"
+total_rounds = 300000
+eval_interval = 10000

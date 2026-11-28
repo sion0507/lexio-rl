@@ -1,5 +1,7 @@
-"""Stage-2 evaluation pieces shared by the belief-level trainers (Spec 5-3 #43).
+"""Stage-2 pieces shared by the belief-level trainers (Spec 5-3 #43, 5-7 #47).
 
+- ``BeliefTrainer``: the belief encoder, B2 classifier, curve belief accuracy, checkpoint
+  entries and final-evaluation hook that MC Q/TD and PPO mix in (D-99~D-102).
 - ``oracle_reference`` option: the run whose final Oracle policy defines Oracle agreement
   (S2-Oracle seed 1, D-50). Every other stage-2 run lists it in ``depends_on``.
 - ``GreedyReference``: the reference's argmax action on the actual hands (D-101).
@@ -15,21 +17,25 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 
-from lexio_rl.environment import Action
+from lexio_rl.belief import baseline_owner_probabilities, tile_log_likelihood, true_owners
+from lexio_rl.environment import Action, LexioEnv, Observation
 from lexio_rl.belief_metrics import BeliefAccuracy, BeliefSource
 from lexio_rl.evaluation import DecisionRecord, evaluate
 from lexio_rl.experiments.interfaces import TrainingContext
 from lexio_rl.phase import PhaseObserver
 from lexio_rl.stage2_names import (
-    BELIEF_FILE, LEVEL_LABELS, ORACLE_REFERENCE_OPTION, PHASE_FILE, RESULT_FILES, SELFPLAY_DEALS_OPTION,
+    B1_BASELINE_SOURCE, B2_CLASSIFIER_SOURCE, BELIEF_FILE, LEVEL_LABELS, ORACLE_REFERENCE_OPTION,
+    PHASE_FILE, RESULT_FILES, SELFPLAY_DEALS_OPTION,
 )
-from .belief_input import B1, B2, NONE, ORACLE, StateEncoder, belief_level
+from .b2 import B2Module
+from .belief_input import B1, B2, NONE, ORACLE, B2Encoder, EncodedState, StateEncoder, belief_level
 from .network import LexioActionScorer, encode_action
 
 # Checkpoint files of the trainers that can produce an Oracle reference.
-REFERENCE_CHECKPOINTS = ("mc_q.pt", "sarsa.pt", "q_learning.pt")
+REFERENCE_CHECKPOINTS = ("mc_q.pt", "sarsa.pt", "q_learning.pt", "ppo.pt")
 SMART = "Smart"
 
 
@@ -154,3 +160,108 @@ class Stage2EvaluationHook:
             evaluate(self.agent_factory, [self.agent_factory], scratch, num_players=self.num_players,
                      num_deals=self.selfplay_deals, observer=lambda record: self._add("selfplay", record))
         self.accuracy.write(directory / self.belief_file)
+
+
+class BeliefTrainer:
+    """Belief-level parts of a self-play trainer (D-99~D-102); stage 1 (``none``) changes nothing.
+
+    The trainer provides ``context``, ``device``, ``rounds_trained``, ``model`` and
+    ``agent_factory()``. Call ``_init_belief()`` before building the model (the B2
+    classifier is initialized first) and ``_init_oracle_reference()`` after it.
+    """
+
+    def _init_belief(self) -> None:
+        self.b2: B2Module | None = None
+        self.belief = self._make_encoder(belief_level(self.context.options))
+        # B1/B2: deals of the self-play belief-accuracy context in belief.csv (D-102).
+        self.belief_selfplay_deals = selfplay_deals(self.context.options, self.belief.level)
+        # Curve belief accuracy: tile log-likelihood on self-play data since the last curve point.
+        self._curve_log_likelihood = [0.0, 0]
+
+    def _init_oracle_reference(self) -> None:
+        # Oracle-agreement reference (S2-Oracle seed 1, D-101). Loaded now so a wrong or
+        # missing reference stops the run before training, not after it.
+        context = self.context
+        self.oracle_reference = oracle_reference_run(context, self.belief.level)
+        self._reference_policy = (
+            load_oracle_reference(context.dependency_checkpoints[self.oracle_reference], self.device)
+            if self.oracle_reference not in (None, context.run_id) else None
+        )
+
+    def _make_encoder(self, level: str) -> StateEncoder:
+        if level == B2:
+            self.b2 = B2Module(self.context.options, self.device, self.context.seed)
+            # The warmup rounds count toward total_rounds (D-36).
+            return B2Encoder(self.b2, lambda: self.rounds_trained >= self.b2.warmup_rounds)
+        return StateEncoder(level)
+
+    def _encode_decision(self, observation: Observation, env: LexioEnv) -> EncodedState:
+        """The policy input the acting seat sees now; stored as is for updates (D-99).
+
+        B1/B2 also track the curve's belief log-likelihood; B2 collects the classifier's
+        (input, actual owners) sample from every seat's decision (D-27).
+        """
+        level = self.belief.level
+        if level == B2:
+            assert isinstance(self.belief, B2Encoder) and self.b2 is not None
+            state, sample = self.belief.encode_sample(observation, env.public_history())
+            hands = env.true_hands()
+            self.b2.collect(sample, observation, hands)
+            self._add_curve_point(tile_log_likelihood(self.b2.log_probabilities(sample).numpy(),
+                                                      true_owners(observation, hands)))
+            return state
+        state = self.belief.encode_env(observation, env)
+        if level == B1:
+            owners = true_owners(observation, env.true_hands())
+            unseen = owners >= 0
+            # The actual owner holds the tile, so its share n_j / |U| is positive.
+            baseline = baseline_owner_probabilities(observation)[unseen, owners[unseen]]
+            self._add_curve_point(float(np.log(baseline).mean()))
+        return state
+
+    def _add_curve_point(self, log_likelihood: float) -> None:
+        self._curve_log_likelihood[0] += log_likelihood
+        self._curve_log_likelihood[1] += 1
+
+    def belief_accuracy(self) -> float | None:
+        """curve.csv belief accuracy: mean tile log-likelihood since the previous curve point."""
+        total, count = self._curve_log_likelihood
+        self._curve_log_likelihood = [0.0, 0]
+        return total / count if count else None
+
+    def _belief_state(self) -> dict:
+        """Extra checkpoint entries of belief levels; empty for stage 1 (unchanged checkpoints)."""
+        if self.belief.level not in (B1, B2):
+            return {}
+        state = {"belief_curve": list(self._curve_log_likelihood)}
+        if self.b2 is not None:
+            state["b2"] = self.b2.state()
+        return state
+
+    def _restore_belief_state(self, snapshot) -> None:
+        if self.belief.level not in (B1, B2):
+            return
+        self._curve_log_likelihood = [float(snapshot["belief_curve"][0]), int(snapshot["belief_curve"][1])]
+        if self.b2 is not None:
+            self.b2.restore(snapshot["b2"])
+
+    @staticmethod
+    def final_result_files(options: Mapping[str, object]) -> tuple[str, ...]:
+        """Files the final-evaluation hook writes, known before building the trainer."""
+        return stage2_result_files(belief_level(options))
+
+    def final_evaluation_hook(self) -> Stage2EvaluationHook | None:
+        """Stage-2 runs add phase.csv to the final evaluation (Spec 5-3); stage 1 adds nothing."""
+        if self.belief.level == NONE:
+            return None
+        reference = self._reference_policy
+        if self.oracle_reference == self.context.run_id:
+            reference = GreedyReference(self.model, self.belief)   # S2-Oracle seed 1 itself
+        if self.belief.level not in (B1, B2):
+            return Stage2EvaluationHook(reference)
+        sources = {B1_BASELINE_SOURCE: lambda observation, history: baseline_owner_probabilities(observation)}
+        if self.b2 is not None:
+            sources[B2_CLASSIFIER_SOURCE] = self.b2.numpy_probabilities
+        return Stage2EvaluationHook(
+            reference, sources, self.agent_factory(), self.context.num_players, self.belief_selfplay_deals,
+        )

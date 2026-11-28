@@ -5,6 +5,11 @@ is the scorer's linear head on the same state embedding (D-80, network.py). One
 network plays every seat. GAE links each seat's own consecutive decisions only
 (gamma = 1, V = 0 after the seat's last decision, reward R/c on that decision).
 
+Belief levels (Spec 5-7 #47, D-109) reuse the Q methods' input path: each decision
+stores the input its seat saw at sampling time, so log pi_old and the update input
+match even while the B2 classifier changes; the classifier takes one step per PPO
+optimizer step.
+
 Pure helpers (``legal_logits_and_values``, ``gae_by_seat``, ``ppo_loss``,
 ``sample_index``) are kept separate from the trainer so that the formulas can be
 checked on short hand-made trajectories.
@@ -23,10 +28,16 @@ from random import Random
 import torch
 from torch import Tensor, nn
 
-from lexio_rl.environment import Action, LexioEnv, Observation
+from lexio_rl.environment import Action, LexioEnv, Observation, PublicHistory
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
-from .network import LexioActionScorer, encode_action, encode_observation
+from lexio_rl.stage2_names import BELIEF_OPTION, ORACLE_REFERENCE_OPTION, SELFPLAY_DEALS_OPTION
+from .b2 import REQUIRED_OPTIONS as B2_OPTIONS, WARMUP_OPTION, B2Module
+from .belief_input import (
+    B2, NO_BELIEF, B2Encoder, StateEncoder, belief_level, comparable_options, configure_agent,
+)
+from .network import LexioActionScorer, encode_action
 from .rng_state import restore_torch_rng, torch_rng_snapshot
+from .stage2 import BeliefTrainer, selfplay_deals
 
 CHECKPOINT_FILE = "ppo.pt"
 CHECKPOINT_VERSION = 1
@@ -40,6 +51,10 @@ OPTION_KEYS = frozenset({
     "model_dim", "attention_heads", "learning_rate", "rounds_per_update", "epochs",
     "minibatch_size", "clip_epsilon", "gae_lambda", "value_coef", "entropy_coef",
     "max_grad_norm",
+})
+# Stage 2 only (D-99~D-102); stage-1 configs have none of them.
+BELIEF_KEYS = frozenset({
+    BELIEF_OPTION, ORACLE_REFERENCE_OPTION, SELFPLAY_DEALS_OPTION, *B2_OPTIONS, WARMUP_OPTION,
 })
 
 EncodedState = tuple[Tensor, Tensor]
@@ -55,7 +70,7 @@ def check_options(options: Mapping) -> None:
     missing = sorted(OPTION_KEYS.difference(options))
     if missing:
         raise ValueError("PPO requires explicit [trainer_options] values: " + ", ".join(missing))
-    unknown = sorted(set(options).difference(OPTION_KEYS))
+    unknown = sorted(set(options).difference(OPTION_KEYS | BELIEF_KEYS))
     if unknown:
         raise ValueError("Unknown PPO [trainer_options] keys: " + ", ".join(unknown))
     integers = {key: int(options[key]) for key in
@@ -68,6 +83,11 @@ def check_options(options: Mapping) -> None:
             or reals["value_coef"] < 0 or reals["entropy_coef"] < 0
             or reals["max_grad_norm"] <= 0 or reals["learning_rate"] <= 0):
         raise ValueError("Invalid PPO training options")
+    level = belief_level(options)
+    selfplay_deals(options, level)
+    missing_b2 = [key for key in B2_OPTIONS if key not in options] if level == B2 else []
+    if missing_b2:
+        raise ValueError("B2 requires explicit [trainer_options] values: " + ", ".join(missing_b2))
 
 
 # ---------------------------------------------------------------------------
@@ -235,43 +255,48 @@ def sample_index(logits: Tensor | Sequence[float], rng: Random) -> int:
 # Agents (evaluation)
 # ---------------------------------------------------------------------------
 
-def _legal_scores(model: LexioActionScorer, observation: Observation,
-                  legal_actions: Sequence[Action]) -> Tensor:
-    if not legal_actions:
-        raise ValueError("No legal actions")
-    model.eval()
-    with torch.inference_mode():
-        scores = model.score_actions(encode_observation(observation),
-                                     [encode_action(a) for a in legal_actions])
-    if not torch.isfinite(scores).all():
-        raise FloatingPointError("PPO action scores are not finite")
-    return scores
+class _PPOEvaluationAgent:
+    """Scores legal actions on the level's input; belief levels declare the harness inputs (D-97)."""
+
+    name = "PPO"
+
+    def __init__(self, model: LexioActionScorer, encoder: StateEncoder = NO_BELIEF) -> None:
+        self.model = model
+        configure_agent(self, encoder)
+
+    def _scores(self, observation: Observation, legal_actions: Sequence[Action],
+                public_history: PublicHistory | None, true_hands) -> Tensor:
+        if not legal_actions:
+            raise ValueError("No legal actions")
+        self.model.eval()
+        with torch.inference_mode():
+            scores = self.model.score_actions(self.encoder.encode(observation, public_history, true_hands),
+                                              [encode_action(a) for a in legal_actions])
+        if not torch.isfinite(scores).all():
+            raise FloatingPointError("PPO action scores are not finite")
+        return scores
 
 
-class PPOAgent:
+class PPOAgent(_PPOEvaluationAgent):
     """Secondary evaluation policy (D-89): samples using the harness-supplied RNG only."""
 
     name = "PPO"
 
-    def __init__(self, model: LexioActionScorer) -> None:
-        self.model = model
-
-    def select_action(self, observation: Observation, legal_actions: Sequence[Action],
-                      rng: Random) -> Action:
-        return legal_actions[sample_index(_legal_scores(self.model, observation, legal_actions), rng)]
+    def select_action(self, observation: Observation, legal_actions: Sequence[Action], rng: Random,
+                      *, public_history: PublicHistory | None = None, true_hands=None) -> Action:
+        scores = self._scores(observation, legal_actions, public_history, true_hands)
+        return legal_actions[sample_index(scores, rng)]
 
 
-class PPOArgmaxAgent:
+class PPOArgmaxAgent(_PPOEvaluationAgent):
     """Main evaluation policy (D-89): the most probable legal action, rng unused."""
 
     name = "PPO-argmax"
 
-    def __init__(self, model: LexioActionScorer) -> None:
-        self.model = model
-
-    def select_action(self, observation: Observation, legal_actions: Sequence[Action],
-                      rng: Random) -> Action:
-        return legal_actions[int(_legal_scores(self.model, observation, legal_actions).argmax())]
+    def select_action(self, observation: Observation, legal_actions: Sequence[Action], rng: Random,
+                      *, public_history: PublicHistory | None = None, true_hands=None) -> Action:
+        scores = self._scores(observation, legal_actions, public_history, true_hands)
+        return legal_actions[int(scores.argmax())]
 
 
 # ---------------------------------------------------------------------------
@@ -303,7 +328,8 @@ class Decision:
 
 
 def _build_model(options: Mapping) -> LexioActionScorer:
-    return LexioActionScorer(dim=int(options["model_dim"]), heads=int(options["attention_heads"]))
+    return LexioActionScorer(dim=int(options["model_dim"]), heads=int(options["attention_heads"]),
+                             belief_dim=StateEncoder(belief_level(options)).dim)
 
 
 def _load_snapshot(directory: Path) -> dict:
@@ -334,7 +360,7 @@ def _result_dir(context: TrainingContext) -> Path | None:
     return None
 
 
-class PPOTrainer:
+class PPOTrainer(BeliefTrainer):
     """Spec 3 Trainer protocol: train / save / load / agent_factory."""
 
     algorithm = "ppo"
@@ -358,9 +384,11 @@ class PPOTrainer:
         self.device = torch.device(context.device)
         self.rng = Random(context.seed)
         torch.manual_seed(context.seed % (1 << 63))
-        self.model = _build_model(options).to(self.device)
-        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=learning_rate)
         self.rounds_trained = 0
+        self._init_belief()            # B2 classifier first, like the Q methods
+        self.model = _build_model(options).to(self.device)
+        self._init_oracle_reference()
+        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=learning_rate)
         self.updates_done = 0
         self.optimizer_steps = 0
         self.pending: list[Decision] = []
@@ -378,7 +406,7 @@ class PPOTrainer:
         self.model.eval()
         while True:
             legal_actions = env.legal_actions()
-            state = encode_observation(observation)
+            state = self._encode_decision(observation, env)
             legal = tuple(encode_action(action) for action in legal_actions)
             with torch.inference_mode():
                 scores = self.model.score_actions(state, list(legal))
@@ -427,6 +455,7 @@ class PPOTrainer:
         self.model.train()
         totals: dict[str, float] = {}
         steps = 0
+        b2_losses: list[float] = []
         for _ in range(self.epochs):
             order = list(range(size))
             self.rng.shuffle(order)
@@ -447,6 +476,9 @@ class PPOTrainer:
                 self.optimizer.step()
                 self.optimizer_steps += 1
                 steps += 1
+                # B2: one classifier step per policy step, own optimizer and RNG (D-102, D-109).
+                if self.b2 is not None:
+                    b2_losses.append(self.b2.update())
                 for key, value in stats.items():
                     totals[key] = totals.get(key, 0.0) + value
         self.updates_done += 1
@@ -455,6 +487,8 @@ class PPOTrainer:
         summary = {key: value / steps for key, value in totals.items()}
         summary["explained_variance"] = 1.0 - residual / variance if variance > 0 else 0.0
         summary["decisions"] = float(size)
+        if self.b2 is not None:
+            summary["b2_classifier_loss"] = sum(b2_losses) / len(b2_losses)
         self.pending = []
         self.pending_rounds = 0
         self._write_stats(summary)
@@ -512,7 +546,7 @@ class PPOTrainer:
                 started = time.perf_counter()
                 updates.append(self._update())
                 update_seconds += time.perf_counter() - started
-        stats = {f"ppo_{key}": sum(u[key] for u in updates) / len(updates)
+        stats = {(key if key.startswith("b2_") else f"ppo_{key}"): sum(u[key] for u in updates) / len(updates)
                  for key in (updates[0] if updates else ())}
         stats.update(
             ppo_rounds=float(self.rounds_trained), ppo_updates=float(self.updates_done),
@@ -534,6 +568,7 @@ class PPOTrainer:
             "optimizer_steps": self.optimizer_steps, "pending_rounds": self.pending_rounds,
             # Rounds collected since the last update (bit-exact resume across chunks).
             "pending": [d.to_saved() for d in self.pending],
+            **self._belief_state(),
         }
         temporary = directory / (CHECKPOINT_FILE + ".tmp")
         torch.save(snapshot, temporary)
@@ -541,7 +576,7 @@ class PPOTrainer:
 
     def load(self, directory: Path) -> None:
         snapshot = _load_snapshot(directory)
-        if (snapshot["options"] != dict(self.context.options)
+        if (comparable_options(snapshot["options"]) != comparable_options(self.context.options)
                 or snapshot["num_players"] != self.context.num_players):
             raise ValueError("Checkpoint configuration differs from this run")
         if snapshot["total_rounds"] != self.total_rounds:
@@ -555,12 +590,13 @@ class PPOTrainer:
         self.optimizer_steps = int(snapshot["optimizer_steps"])
         self.pending_rounds = int(snapshot["pending_rounds"])
         self.pending = [Decision.from_saved(item) for item in snapshot["pending"]]
+        self._restore_belief_state(snapshot)
         self._truncate_stats(keep_through=self.updates_done)
         self._stats_synced = True
 
     def agent_factory(self) -> AgentFactory:
         # Curves and the final evaluation use argmax, like greedy Q methods (D-89).
-        return lambda: PPOArgmaxAgent(self.model)
+        return lambda: PPOArgmaxAgent(self.model, self.belief)
 
 
 class PPOSampleEvaluator:
@@ -582,9 +618,11 @@ class PPOSampleEvaluator:
         if snapshot["num_players"] != context.num_players:
             raise ValueError(f"{self.source} was trained for {snapshot['num_players']} players, "
                              f"not {context.num_players}")
+        device = torch.device(context.device)
         self.model = _build_model(snapshot["options"])
         self.model.load_state_dict(snapshot["model"])
-        self.model.to(torch.device(context.device)).eval()
+        self.model.to(device).eval()
+        self.encoder = _saved_encoder(snapshot, device)
 
     def train(self, num_rounds: int) -> Mapping[str, float]:
         if num_rounds:
@@ -601,4 +639,16 @@ class PPOSampleEvaluator:
             raise ValueError(f"Checkpoint was evaluated from {saved}, not {self.source}")
 
     def agent_factory(self) -> AgentFactory:
-        return lambda: PPOAgent(self.model)
+        return lambda: PPOAgent(self.model, self.encoder)
+
+
+def _saved_encoder(snapshot: Mapping, device: torch.device) -> StateEncoder:
+    """The input path of a saved PPO policy; B2 restores its classifier as trained."""
+    options = snapshot["options"]
+    level = belief_level(options)
+    if level != B2:
+        return StateEncoder(level)
+    module = B2Module(options, device, 0)
+    module.restore(snapshot["b2"])
+    active = int(snapshot["rounds_trained"]) >= module.warmup_rounds
+    return B2Encoder(module, lambda: active)

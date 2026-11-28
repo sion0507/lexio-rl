@@ -20,7 +20,10 @@
 
 import csv
 import io
-from collections.abc import Iterable, Sequence
+import os
+import time
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -201,16 +204,42 @@ def find_run(runs: Sequence[RunSpec], run_id: str) -> RunSpec:
     raise KeyError(f"실행 목록에 {run_id}가 없습니다. {RUN_LIST_PATH}를 확인하세요.")
 
 
+LOCK_TIMEOUT_SECONDS = 60
+
+
+@contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """한 컴퓨터에서 여러 실행이 동시에 목록을 고쳐도 서로의 변경을 잃지 않게 잠근다 (Windows에서도 동작)."""
+    lock = path.with_name(path.name + ".lock")
+    deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
+    while True:
+        try:
+            descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            if time.monotonic() > deadline:
+                raise RunListError(
+                    f"{lock}가 {LOCK_TIMEOUT_SECONDS}초 넘게 남아 있습니다. 실행 중인 명령이 없으면 이 파일을 지우세요."
+                ) from None
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        os.close(descriptor)
+        os.unlink(lock)
+
+
 def _update(path: Path, run_id: str, **changes: str) -> RunSpec:
-    runs = load_run_list(path)
-    updated = None
-    for index, run in enumerate(runs):
-        if run.run_id == run_id:
-            updated = replace(run, **changes)
-            runs[index] = updated
-    if updated is None:
-        raise KeyError(f"실행 목록에 {run_id}가 없습니다")
-    save_run_list(path, runs)
+    with _locked(path):
+        runs = load_run_list(path)
+        updated = None
+        for index, run in enumerate(runs):
+            if run.run_id == run_id:
+                updated = replace(run, **changes)
+                runs[index] = updated
+        if updated is None:
+            raise KeyError(f"실행 목록에 {run_id}가 없습니다")
+        save_run_list(path, runs)
     return updated
 
 
