@@ -161,3 +161,11 @@ def test_only_ppo_wires_b3(tmp_path):
         MonteCarloQTrainer(replace(base, options=dict(
             base.options, belief_level="b3", belief_selfplay_deals=1, oracle_reference=REFERENCE, **B3_OPTIONS),
             dependency_checkpoints={REFERENCE: oracle_checkpoint(tmp_path)}))
+
+
+def test_kl_warm_up_ramps_linearly_over_the_set_share_of_the_run(tmp_path):
+    trainer = PPOTrainer(b3_context(tmp_path, vae_kl_anneal_fraction=0.25))
+    assert trainer.b3.kl_scale(0, 1000) == 0.0
+    assert trainer.b3.kl_scale(125, 1000) == 0.5
+    assert trainer.b3.kl_scale(250, 1000) == trainer.b3.kl_scale(900, 1000) == 1.0
+    assert PPOTrainer(b3_context(tmp_path / "plain")).b3.kl_scale(0, 1000) == 1.0

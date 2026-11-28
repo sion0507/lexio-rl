@@ -1,0 +1,23 @@
+# 스펙 7 (#62, D-128): B4 수읽기 평가 전용 실행의 공통 값. Smart 상대만(D-38), 공식 평가 분배 3,334개 × 좌석 3.
+# depends_on = S2-B3 s200(루트 정책·VAE·B2 분류 모델), S1-PPO s200(수읽기 안 B0 정책), S2-VF(완전정보 가치망).
+trainer = "b4_search"
+num_players = 3
+total_rounds = 0          # 평가만 함
+eval_interval = 1         # 학습이 없어 쓰지 않지만 필수 값
+
+[evaluation]
+opponents = ["Smart"]
+curve_deals = 1
+final_deals = 3334
+
+[trainer_options]
+search_samples = 16       # K
+search_candidates = 4     # M
+search_depth = 2          # D
+search_tau = 0.0          # 주 비교는 항상 수읽기 (D-49)
+
+[quick]
+total_rounds = 0
+eval_interval = 1
+curve_deals = 1
+final_deals = 1

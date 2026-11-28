@@ -41,6 +41,7 @@ B3_SECTIONS = (
 )
 B3_FEATURE_DIM = sum(size for _, size in B3_SECTIONS)             # 148
 REQUIRED_OPTIONS = ("vae_learning_rate", "vae_kl_weight")
+ANNEAL_OPTION = "vae_kl_anneal_fraction"   # optional: beta ramps 0 -> vae_kl_weight over this share of the run (03 5절, D-129)
 FREQUENCY_SMOOTHING = 0.5    # belief.csv: owner probability = (count + 0.5) / (K + 0.5 * opponents) (03 8절)
 
 
@@ -203,7 +204,8 @@ class B3Module:
             raise ValueError("B3 requires explicit [trainer_options] values: " + ", ".join(missing))
         self.learning_rate = float(options["vae_learning_rate"])
         self.kl_weight = float(options["vae_kl_weight"])
-        if self.learning_rate <= 0 or self.kl_weight < 0:
+        self.anneal_fraction = float(options.get(ANNEAL_OPTION, 0.0))
+        if self.learning_rate <= 0 or self.kl_weight < 0 or not 0 <= self.anneal_fraction <= 1:
             raise ValueError("Invalid B3 VAE options")
         self.device = device
         self.b2 = b2
@@ -215,12 +217,18 @@ class B3Module:
         self.last_reconstruction = 0.0
         self.last_kl = 0.0
 
-    def update(self) -> float:
+    def kl_scale(self, rounds_trained: int, total_rounds: int | None) -> float:
+        """Linear KL warm-up: 0 at the start, 1 after ``anneal_fraction`` of the run's rounds."""
+        if not self.anneal_fraction or not total_rounds:
+            return 1.0
+        return min(1.0, rounds_trained / (self.anneal_fraction * total_rounds))
+
+    def update(self, kl_scale: float = 1.0) -> float:
         batch = self.rng.sample(list(self.b2.buffer), min(self.b2.batch_size, len(self.b2.buffer)))
         inputs, unseen, seats, owners = (torch.stack(column).to(self.device) for column in zip(*batch))
         noise = torch.randn((len(batch), LATENT_DIM), generator=self.noise).to(self.device)
         self.vae.train()
-        loss, reconstruction, kl = self.vae.loss(inputs, unseen, seats, owners, self.kl_weight, noise)
+        loss, reconstruction, kl = self.vae.loss(inputs, unseen, seats, owners, self.kl_weight * kl_scale, noise)
         if not torch.isfinite(loss):
             raise FloatingPointError("B3 VAE loss is not finite")
         self.optimizer.zero_grad(set_to_none=True)

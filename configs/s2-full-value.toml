@@ -1,0 +1,24 @@
+# 스펙 7 (#62, D-128): B4 수읽기의 완전정보 가치망. S2-B3 시드 200 정책(샘플링)의 자기대국 10,000라운드를
+# 한 번에 모은 뒤 학습함(마지막 10% 라운드는 검증). 실행 줄의 depends_on에 S2-B3 실행 하나를 적음.
+# 이 실행의 평가 대상은 데이터를 만든 B3 정책이며, 평가는 형식상 최소로 둠.
+trainer = "full_value"
+num_players = 3
+total_rounds = 10000
+eval_interval = 10000     # 한 번에 모으고 학습함
+
+[evaluation]
+opponents = ["Random", "Greedy", "Smart"]
+curve_deals = 1
+final_deals = 1
+
+[trainer_options]
+value_learning_rate = 0.001
+value_batch_size = 512
+value_epochs = 30
+value_holdout = 0.1
+
+[quick]
+total_rounds = 4
+eval_interval = 4
+curve_deals = 1
+final_deals = 1

@@ -32,7 +32,7 @@ from lexio_rl.environment import Action, LexioEnv, Observation, PublicHistory
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
 from lexio_rl.stage2_names import BELIEF_OPTION, ORACLE_REFERENCE_OPTION, SELFPLAY_DEALS_OPTION
 from .b2 import REQUIRED_OPTIONS as B2_OPTIONS, WARMUP_OPTION, B2Module
-from .b3 import REQUIRED_OPTIONS as B3_OPTIONS, B3Module
+from .b3 import ANNEAL_OPTION, REQUIRED_OPTIONS as B3_OPTIONS, B3Module
 from .belief_input import (
     B2, B3, NO_BELIEF, B2Encoder, B3Encoder, StateEncoder, belief_level, comparable_options, configure_agent,
 )
@@ -55,7 +55,7 @@ OPTION_KEYS = frozenset({
 })
 # Stage 2 only (D-99~D-102); stage-1 configs have none of them.
 BELIEF_KEYS = frozenset({
-    BELIEF_OPTION, ORACLE_REFERENCE_OPTION, SELFPLAY_DEALS_OPTION, *B2_OPTIONS, WARMUP_OPTION, *B3_OPTIONS,
+    BELIEF_OPTION, ORACLE_REFERENCE_OPTION, SELFPLAY_DEALS_OPTION, *B2_OPTIONS, WARMUP_OPTION, *B3_OPTIONS, ANNEAL_OPTION,
 })
 
 EncodedState = tuple[Tensor, Tensor]
@@ -92,7 +92,7 @@ def check_options(options: Mapping) -> None:
     missing_b3 = [key for key in B3_OPTIONS if key not in options] if level == B3 else []
     if missing_b3:
         raise ValueError("B3 requires explicit [trainer_options] values: " + ", ".join(missing_b3))
-    if level != B3 and any(key in options for key in B3_OPTIONS):
+    if level != B3 and any(key in options for key in (*B3_OPTIONS, ANNEAL_OPTION)):
         raise ValueError("vae_* options are only for belief level b3")
 
 
@@ -489,7 +489,7 @@ class PPOTrainer(BeliefTrainer):
                 if self.b2 is not None:
                     b2_losses.append(self.b2.update())
                 if self.b3 is not None:   # B3: one VAE step per policy step, same buffer (Spec 6)
-                    b3_losses.append(self.b3.update())
+                    b3_losses.append(self.b3.update(self.b3.kl_scale(self.rounds_trained, self.context.total_rounds)))
                 for key, value in stats.items():
                     totals[key] = totals.get(key, 0.0) + value
         self.updates_done += 1

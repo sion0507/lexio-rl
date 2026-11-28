@@ -1,0 +1,6 @@
+# 스펙 7 (#62, D-128): B4 (VAE 샘플).
+extends = "s2-b4-base"
+
+[trainer_options]
+sampler = "vae"
+search_tau = 0.0
