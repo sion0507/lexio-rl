@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+PPO-argmax-Oracle,Smart,10002,1.1457708458308338,9.55323472714491,0.4206158768246351,0.0009265551464572162

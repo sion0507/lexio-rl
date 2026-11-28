@@ -1,0 +1,12 @@
+{
+  "run": "S2-Oracle-s2-oracle-s200",
+  "checkpoint": "final",
+  "mode": "zero",
+  "opponent": "Smart",
+  "num_deals": 3334,
+  "device": "cpu",
+  "script_git": {
+    "commit": "fbc5e7ba212bbf6a23ddb608f1971908874f9e28",
+    "dirty_paths": []
+  }
+}
