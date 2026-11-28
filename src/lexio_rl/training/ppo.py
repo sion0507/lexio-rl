@@ -32,8 +32,9 @@ from lexio_rl.environment import Action, LexioEnv, Observation, PublicHistory
 from lexio_rl.experiments.interfaces import AgentFactory, TrainingContext
 from lexio_rl.stage2_names import BELIEF_OPTION, ORACLE_REFERENCE_OPTION, SELFPLAY_DEALS_OPTION
 from .b2 import REQUIRED_OPTIONS as B2_OPTIONS, WARMUP_OPTION, B2Module
+from .b3 import REQUIRED_OPTIONS as B3_OPTIONS, B3Module
 from .belief_input import (
-    B2, NO_BELIEF, B2Encoder, StateEncoder, belief_level, comparable_options, configure_agent,
+    B2, B3, NO_BELIEF, B2Encoder, B3Encoder, StateEncoder, belief_level, comparable_options, configure_agent,
 )
 from .network import LexioActionScorer, encode_action
 from .rng_state import restore_torch_rng, torch_rng_snapshot
@@ -54,7 +55,7 @@ OPTION_KEYS = frozenset({
 })
 # Stage 2 only (D-99~D-102); stage-1 configs have none of them.
 BELIEF_KEYS = frozenset({
-    BELIEF_OPTION, ORACLE_REFERENCE_OPTION, SELFPLAY_DEALS_OPTION, *B2_OPTIONS, WARMUP_OPTION,
+    BELIEF_OPTION, ORACLE_REFERENCE_OPTION, SELFPLAY_DEALS_OPTION, *B2_OPTIONS, WARMUP_OPTION, *B3_OPTIONS,
 })
 
 EncodedState = tuple[Tensor, Tensor]
@@ -85,9 +86,14 @@ def check_options(options: Mapping) -> None:
         raise ValueError("Invalid PPO training options")
     level = belief_level(options)
     selfplay_deals(options, level)
-    missing_b2 = [key for key in B2_OPTIONS if key not in options] if level == B2 else []
+    missing_b2 = [key for key in B2_OPTIONS if key not in options] if level in (B2, B3) else []
     if missing_b2:
-        raise ValueError("B2 requires explicit [trainer_options] values: " + ", ".join(missing_b2))
+        raise ValueError("B2/B3 require explicit [trainer_options] values: " + ", ".join(missing_b2))
+    missing_b3 = [key for key in B3_OPTIONS if key not in options] if level == B3 else []
+    if missing_b3:
+        raise ValueError("B3 requires explicit [trainer_options] values: " + ", ".join(missing_b3))
+    if level != B3 and any(key in options for key in B3_OPTIONS):
+        raise ValueError("vae_* options are only for belief level b3")
 
 
 # ---------------------------------------------------------------------------
@@ -265,12 +271,12 @@ class _PPOEvaluationAgent:
         configure_agent(self, encoder)
 
     def _scores(self, observation: Observation, legal_actions: Sequence[Action],
-                public_history: PublicHistory | None, true_hands) -> Tensor:
+                public_history: PublicHistory | None, true_hands, rng: Random) -> Tensor:
         if not legal_actions:
             raise ValueError("No legal actions")
         self.model.eval()
         with torch.inference_mode():
-            scores = self.model.score_actions(self.encoder.encode(observation, public_history, true_hands),
+            scores = self.model.score_actions(self.encoder.encode(observation, public_history, true_hands, rng),
                                               [encode_action(a) for a in legal_actions])
         if not torch.isfinite(scores).all():
             raise FloatingPointError("PPO action scores are not finite")
@@ -284,7 +290,7 @@ class PPOAgent(_PPOEvaluationAgent):
 
     def select_action(self, observation: Observation, legal_actions: Sequence[Action], rng: Random,
                       *, public_history: PublicHistory | None = None, true_hands=None) -> Action:
-        scores = self._scores(observation, legal_actions, public_history, true_hands)
+        scores = self._scores(observation, legal_actions, public_history, true_hands, rng)
         return legal_actions[sample_index(scores, rng)]
 
 
@@ -295,7 +301,7 @@ class PPOArgmaxAgent(_PPOEvaluationAgent):
 
     def select_action(self, observation: Observation, legal_actions: Sequence[Action], rng: Random,
                       *, public_history: PublicHistory | None = None, true_hands=None) -> Action:
-        scores = self._scores(observation, legal_actions, public_history, true_hands)
+        scores = self._scores(observation, legal_actions, public_history, true_hands, rng)
         return legal_actions[int(scores.argmax())]
 
 
@@ -362,6 +368,8 @@ def _result_dir(context: TrainingContext) -> Path | None:
 
 class PPOTrainer(BeliefTrainer):
     """Spec 3 Trainer protocol: train / save / load / agent_factory."""
+
+    supports_b3 = True
 
     algorithm = "ppo"
 
@@ -456,6 +464,7 @@ class PPOTrainer(BeliefTrainer):
         totals: dict[str, float] = {}
         steps = 0
         b2_losses: list[float] = []
+        b3_losses: list[float] = []
         for _ in range(self.epochs):
             order = list(range(size))
             self.rng.shuffle(order)
@@ -479,6 +488,8 @@ class PPOTrainer(BeliefTrainer):
                 # B2: one classifier step per policy step, own optimizer and RNG (D-102, D-109).
                 if self.b2 is not None:
                     b2_losses.append(self.b2.update())
+                if self.b3 is not None:   # B3: one VAE step per policy step, same buffer (Spec 6)
+                    b3_losses.append(self.b3.update())
                 for key, value in stats.items():
                     totals[key] = totals.get(key, 0.0) + value
         self.updates_done += 1
@@ -489,6 +500,10 @@ class PPOTrainer(BeliefTrainer):
         summary["decisions"] = float(size)
         if self.b2 is not None:
             summary["b2_classifier_loss"] = sum(b2_losses) / len(b2_losses)
+        if self.b3 is not None:
+            summary["b3_vae_loss"] = sum(b3_losses) / len(b3_losses)
+            summary["b3_vae_reconstruction"] = self.b3.last_reconstruction
+            summary["b3_vae_kl"] = self.b3.last_kl
         self.pending = []
         self.pending_rounds = 0
         self._write_stats(summary)
@@ -546,7 +561,7 @@ class PPOTrainer(BeliefTrainer):
                 started = time.perf_counter()
                 updates.append(self._update())
                 update_seconds += time.perf_counter() - started
-        stats = {(key if key.startswith("b2_") else f"ppo_{key}"): sum(u[key] for u in updates) / len(updates)
+        stats = {(key if key.startswith(("b2_", "b3_")) else f"ppo_{key}"): sum(u[key] for u in updates) / len(updates)
                  for key in (updates[0] if updates else ())}
         stats.update(
             ppo_rounds=float(self.rounds_trained), ppo_updates=float(self.updates_done),
@@ -646,9 +661,13 @@ def _saved_encoder(snapshot: Mapping, device: torch.device) -> StateEncoder:
     """The input path of a saved PPO policy; B2 restores its classifier as trained."""
     options = snapshot["options"]
     level = belief_level(options)
-    if level != B2:
+    if level not in (B2, B3):
         return StateEncoder(level)
     module = B2Module(options, device, 0)
     module.restore(snapshot["b2"])
+    if level == B3:
+        vae = B3Module(options, device, 0, module)
+        vae.restore(snapshot["b3"])
+        return B3Encoder(module, vae)
     active = int(snapshot["rounds_trained"]) >= module.warmup_rounds
     return B2Encoder(module, lambda: active)

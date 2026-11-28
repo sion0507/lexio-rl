@@ -211,7 +211,7 @@ def recovery_rows(groups: dict[str, list[RunResult]]) -> list[dict[str, str]]:
 
     rows = [row("delta", delta.estimate, delta)]
     small = delta.contains_zero()
-    for level in LEVELS[1:3]:   # B1, B2
+    for level in LEVELS[1:4]:   # B1, B2, B3
         if level not in groups:
             continue
         numerator = welch_difference(_main_scores(groups[level]), b0)

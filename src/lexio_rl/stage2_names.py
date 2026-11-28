@@ -13,16 +13,17 @@ SELFPLAY_DEALS_OPTION = "belief_selfplay_deals"
 NONE = "none"
 B1 = "b1"
 B2 = "b2"
+B3 = "b3"            # 스펙 6 (#61)
 ORACLE = "oracle"
-BELIEF_LEVELS = (NONE, B1, B2, ORACLE)
+BELIEF_LEVELS = (NONE, B1, B2, B3, ORACLE)
 
 # S2-B0는 belief_level이 아니라 이 학습기로 정함 (D-107)
 B0_PROBE_TRAINER = "b0_probe"
 
 # 표에 쓰는 수준 이름
 LEVEL_B0 = "B0"
-LEVEL_LABELS = {B1: "B1", B2: "B2", ORACLE: "Oracle"}
-LEVELS = (LEVEL_B0, LEVEL_LABELS[B1], LEVEL_LABELS[B2], LEVEL_LABELS[ORACLE])
+LEVEL_LABELS = {B1: "B1", B2: "B2", B3: "B3", ORACLE: "Oracle"}
+LEVELS = (LEVEL_B0, LEVEL_LABELS[B1], LEVEL_LABELS[B2], LEVEL_LABELS[B3], LEVEL_LABELS[ORACLE])
 
 # 최종 평가 훅이 결과 폴더에 더 쓰는 파일 (D-100~D-102, D-107)
 PHASE_FILE = "phase.csv"
@@ -32,6 +33,7 @@ RESULT_FILES = {
     LEVEL_B0: (PHASE_FILE, PROBE_FILE),
     LEVEL_LABELS[B1]: (PHASE_FILE, BELIEF_FILE),
     LEVEL_LABELS[B2]: (PHASE_FILE, BELIEF_FILE),
+    LEVEL_LABELS[B3]: (PHASE_FILE, BELIEF_FILE),
     LEVEL_LABELS[ORACLE]: (PHASE_FILE,),
 }
 
@@ -50,9 +52,10 @@ BELIEF_FILE_COLUMNS = (   # belief.csv, probe.csv
 B0_PROBE_SOURCE = "b0_probe"
 B1_BASELINE_SOURCE = "b1_baseline"
 B2_CLASSIFIER_SOURCE = "b2_classifier"
+B3_VAE_SOURCE = "b3_vae"           # VAE 샘플 빈도 (03 8절)
 # 국면 표의 칸별 belief 정확도에 쓰는 그 수준 자신의 출처 (D-108)
 OWN_SOURCE = {LEVEL_B0: B0_PROBE_SOURCE, LEVEL_LABELS[B1]: B1_BASELINE_SOURCE,
-              LEVEL_LABELS[B2]: B2_CLASSIFIER_SOURCE}
+              LEVEL_LABELS[B2]: B2_CLASSIFIER_SOURCE, LEVEL_LABELS[B3]: B3_VAE_SOURCE}
 
 
 def level_of(trainer: str | None, options: dict | None) -> str | None:

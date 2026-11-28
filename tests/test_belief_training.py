@@ -219,7 +219,7 @@ def test_stage2_levels_require_a_valid_oracle_reference(tmp_path):
     stage1 = small_context(tmp_path)
     with pytest.raises(ValueError, match="only for runs with a belief level"):
         MonteCarloQTrainer(replace(stage1, options=dict(stage1.options, oracle_reference="S2-Oracle-x-s1")))
-    with pytest.raises(ValueError, match="only for belief levels b1 and b2"):
+    with pytest.raises(ValueError, match="only for belief levels b1, b2 and b3"):
         MonteCarloQTrainer(replace(stage1, options=dict(stage1.options, belief_selfplay_deals=1)))
     with pytest.raises(ValueError, match="belief_selfplay_deals"):
         MonteCarloQTrainer(replace(stage1, options=dict(
