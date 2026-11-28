@@ -1,0 +1,17 @@
+{
+  "run": "X2-V2a-x2-v2a-oracle-s202",
+  "checkpoint": "final",
+  "mode": "fake",
+  "opponent": "Smart",
+  "num_deals": 3334,
+  "device": "cuda (MPS)",
+  "script": "Lexio_rl-56 scripts/oracle_input_ablation.py",
+  "script_git": {
+    "commit": "1dd7ae7f059ee8b14eab5de81825c53486f42633",
+    "dirty_paths": []
+  },
+  "runner_git": {
+    "commit": "4d62039ddfbe0c447f27a70b077de22504b1680b",
+    "dirty_paths": []
+  }
+}
