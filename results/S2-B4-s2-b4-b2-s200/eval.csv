@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+B4-B2,Smart,10002,2.2973405318936213,10.763029423231258,0.49500099980004,0.023071813672248916

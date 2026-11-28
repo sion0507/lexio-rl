@@ -1,0 +1,62 @@
+{
+  "run_id": "S2-B4-s2-b4-s200",
+  "experiment": "S2-B4",
+  "config_name": "s2-b4",
+  "config": {
+    "name": "s2-b4",
+    "extends_chain": [
+      "s2-b4-base",
+      "s2-b4"
+    ],
+    "trainer": "b4_search",
+    "num_players": 3,
+    "total_rounds": 0,
+    "eval_interval": 1,
+    "evaluation": {
+      "opponents": [
+        "Smart"
+      ],
+      "curve_deals": 1,
+      "final_deals": 3334
+    },
+    "trainer_options": {
+      "search_samples": 16,
+      "search_candidates": 4,
+      "search_depth": 2,
+      "search_tau": 0.0,
+      "sampler": "vae"
+    },
+    "quick": false
+  },
+  "seed": 200,
+  "owner": "sion",
+  "run_by": "sion",
+  "depends_on": [
+    "S2-B3-s2-b3-s200",
+    "S1-PPO-ppo-ent005-main-s200",
+    "S2-VF-s2-full-value-s200"
+  ],
+  "git": {
+    "commit": "75539b2cd24235e108ffdeda13a3bad81ae62c68",
+    "dirty_paths": []
+  },
+  "allow_dirty": false,
+  "ignore_owner": false,
+  "device_name": "cuda",
+  "device": "cuda (NVIDIA GeForce RTX 5070 Ti)",
+  "os": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "packages": {
+    "lexio-rl": "0.1.0",
+    "numpy": "2.5.5",
+    "torch": "2.15.0+cu132"
+  },
+  "evaluator": "harness",
+  "checkpoint_location": "/home/sion/Documents/projects/RL_projects/Lexio_rl/checkpoints",
+  "started_at": "2026-11-28T18:50:56+00:00",
+  "finished_at": "2026-11-28T19:24:19+00:00",
+  "total_train_seconds": 0.0,
+  "rounds_done": 0,
+  "resumed": [],
+  "status": "finished"
+}
