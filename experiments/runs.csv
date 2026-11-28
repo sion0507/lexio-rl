@@ -116,6 +116,12 @@ SMOKE-s2-ppo-b3-smoke-s0,SMOKE,s2-ppo-b3-smoke,0,,대기,SMOKE-s2-ppo-oracle-smo
 P6-B3-s2-b3-pilot-lr3e4-s0,P6-B3,s2-b3-pilot-lr3e4,0,sion,완료,S2-Oracle-s2-oracle-s200,B3 VAE 학습률 단기 비교 (#61 D-127). 2단계 표에 넣지 않음
 P6-B3-s2-b3-pilot-lr1e3-s0,P6-B3,s2-b3-pilot-lr1e3,0,sion,완료,S2-Oracle-s2-oracle-s200,B3 VAE 학습률 단기 비교 (#61 D-127). 2단계 표에 넣지 않음
 P6-B3-s2-b3-pilot-anneal-s0,P6-B3,s2-b3-pilot-anneal,0,sion,완료,S2-Oracle-s2-oracle-s200,B3 VAE KL 웜업 단기 확인 (#61 D-129). 2단계 표에 넣지 않음
-S2-B3-s2-b3-s200,S2-B3,s2-b3,200,sion,대기,S2-Oracle-s2-oracle-s200,2단계 권장 B3 (#61 D-130)
-S2-B3-s2-b3-s201,S2-B3,s2-b3,201,sion,대기,S2-Oracle-s2-oracle-s200,2단계 권장 B3 (#61 D-130)
-S2-B3-s2-b3-s202,S2-B3,s2-b3,202,sion,대기,S2-Oracle-s2-oracle-s200,2단계 권장 B3 (#61 D-130)
+S2-B3-s2-b3-s200,S2-B3,s2-b3,200,sion,완료,S2-Oracle-s2-oracle-s200,2단계 권장 B3 (#61 D-130)
+S2-B3-s2-b3-s201,S2-B3,s2-b3,201,sion,완료,S2-Oracle-s2-oracle-s200,2단계 권장 B3 (#61 D-130)
+S2-B3-s2-b3-s202,S2-B3,s2-b3,202,sion,완료,S2-Oracle-s2-oracle-s200,2단계 권장 B3 (#61 D-130)
+S2-VF-s2-full-value-s200,S2-VF,s2-full-value,200,sion,대기,S2-B3-s2-b3-s200,B4 완전정보 가치망 (#62 D-128)
+S2-B4-s2-b4-s200,S2-B4,s2-b4,200,sion,대기,S2-B3-s2-b3-s200;S1-PPO-ppo-ent005-main-s200;S2-VF-s2-full-value-s200,B4 수읽기 평가 (#62 D-128)
+S2-B4-s2-b4-b2-s200,S2-B4,s2-b4-b2,200,sion,대기,S2-B3-s2-b3-s200;S1-PPO-ppo-ent005-main-s200;S2-VF-s2-full-value-s200,B4 수읽기 평가 (#62 D-128)
+S2-B4-s2-b4-pimc-s200,S2-B4,s2-b4-pimc,200,sion,대기,S2-B3-s2-b3-s200;S1-PPO-ppo-ent005-main-s200;S2-VF-s2-full-value-s200,B4 수읽기 평가 (#62 D-128)
+S2-B4-s2-b4-tau03-s200,S2-B4,s2-b4-tau03,200,sion,대기,S2-B3-s2-b3-s200;S1-PPO-ppo-ent005-main-s200;S2-VF-s2-full-value-s200,B4 수읽기 평가 (#62 D-128)
+S2-B4-s2-b4-tau05-s200,S2-B4,s2-b4-tau05,200,sion,대기,S2-B3-s2-b3-s200;S1-PPO-ppo-ent005-main-s200;S2-VF-s2-full-value-s200,B4 수읽기 평가 (#62 D-128)
