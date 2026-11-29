@@ -86,7 +86,7 @@ def test_vae_loss_is_finite_masked_and_learns_a_fixed_batch():
     first = None
     for step in range(150):
         loss, reconstruction, kl = vae.loss(inputs, unseen, seats, owners, 1.0, torch.randn(6, LATENT_DIM))
-        assert torch.isfinite(loss) and kl >= 0
+        assert torch.isfinite(loss) and kl >= -1e-6      # KL >= 0 up to float rounding
         first = reconstruction.item() if first is None else first
         optimizer.zero_grad()
         loss.backward()
