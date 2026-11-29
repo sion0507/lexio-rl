@@ -29,6 +29,9 @@ TRAINERS: dict[str, str | TrainerFactory] = {
     "ppo_sample": "lexio_rl.training.ppo:PPOSampleEvaluator",
     # S2-B0: 1단계 B0 정책을 고정하고 probe만 학습한 뒤 같은 평가를 다시 돌림 (스펙 5-5, D-107)
     "b0_probe": "lexio_rl.training.b0_probe:B0ProbeTrainer",
+    # 스펙 7 (#62): B3 정책 자기대국으로 완전정보 가치망 학습, 그리고 샘플러별 B4 수읽기 평가 전용 실행
+    "full_value": "lexio_rl.training.b4:FullValueTrainer",
+    "b4_search": "lexio_rl.training.b4:B4SearchEvaluator",
 }
 
 # 학습기 이름 → [trainer_options] 검사 함수 "모듈:이름" (D-75).
@@ -37,6 +40,8 @@ TRAINERS: dict[str, str | TrainerFactory] = {
 TRAINER_OPTION_CHECKS: dict[str, str | Callable[[dict[str, Any]], None]] = {
     "ppo": "lexio_rl.training.ppo:check_options",
     "b0_probe": "lexio_rl.training.b0_probe:check_options",
+    "full_value": "lexio_rl.training.b4:check_value_options",
+    "b4_search": "lexio_rl.training.b4:check_search_options",
 }
 
 OPPONENTS: dict[str, str | AgentFactory] = {

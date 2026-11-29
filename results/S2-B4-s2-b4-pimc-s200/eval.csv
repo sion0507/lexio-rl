@@ -1,0 +1,2 @@
+agent,opponent,rounds,mean_score,score_std,win_rate,decision_time_seconds
+B4-PIMC,Smart,10002,2.220855828834233,10.800665816096538,0.4937012597480504,0.022912628754212256

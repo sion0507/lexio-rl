@@ -1,0 +1,6 @@
+# 2단계 S2-B3 정식 설정 (스펙 6 #61, D-127·D-129·D-130): 기본 정책 설정 + B2 정식 설정 + 조건부 VAE.
+# VAE lr 0.0003(D-127 단기 비교), KL 웜업 없음(D-129 확인 실행에서 마지막 KL 0.083 < 0.1).
+extends = "s2-b3-base"
+
+[trainer_options]
+vae_learning_rate = 0.0003

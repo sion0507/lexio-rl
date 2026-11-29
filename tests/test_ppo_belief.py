@@ -65,7 +65,10 @@ def test_explicit_none_is_stage1_and_loads_a_stage1_checkpoint(tmp_path):
 
 
 @pytest.mark.parametrize("options, message", [
-    ({"belief_level": "b3"}, "belief_level"),
+    ({"belief_level": "b4"}, "belief_level"),
+    ({"belief_level": "b3", "belief_selfplay_deals": 1, "belief_learning_rate": 1e-3, "belief_batch_size": 4,
+      "belief_buffer_capacity": 64}, "vae_learning_rate"),
+    ({"vae_kl_weight": 1.0}, "only for belief level b3"),
     ({"belief_level": "b1"}, "belief_selfplay_deals"),
     ({"belief_level": "oracle", "belief_selfplay_deals": 1}, "only for belief levels"),
     ({"belief_level": "b2", "belief_selfplay_deals": 1}, "belief_learning_rate"),

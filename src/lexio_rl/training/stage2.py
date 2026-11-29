@@ -27,11 +27,12 @@ from lexio_rl.evaluation import DecisionRecord, evaluate
 from lexio_rl.experiments.interfaces import TrainingContext
 from lexio_rl.phase import PhaseObserver
 from lexio_rl.stage2_names import (
-    B1_BASELINE_SOURCE, B2_CLASSIFIER_SOURCE, BELIEF_FILE, LEVEL_LABELS, ORACLE_REFERENCE_OPTION,
+    B1_BASELINE_SOURCE, B2_CLASSIFIER_SOURCE, B3_VAE_SOURCE, BELIEF_FILE, LEVEL_LABELS, ORACLE_REFERENCE_OPTION,
     PHASE_FILE, RESULT_FILES, SELFPLAY_DEALS_OPTION,
 )
-from .b2 import B2Module
-from .belief_input import B1, B2, NONE, ORACLE, B2Encoder, EncodedState, StateEncoder, belief_level
+from .b2 import B2Module, ClassifierInput
+from .b3 import B3Module, frequency_probabilities
+from .belief_input import B1, B2, B3, NONE, ORACLE, B2Encoder, B3Encoder, EncodedState, StateEncoder, belief_level
 from .network import LexioActionScorer, encode_action
 
 # Checkpoint files of the trainers that can produce an Oracle reference.
@@ -45,14 +46,14 @@ def stage2_result_files(level: str) -> tuple[str, ...]:
 
 
 def selfplay_deals(options: Mapping[str, Any], level: str) -> int | None:
-    """B1/B2 need the number of evaluation deals of the self-play accuracy context."""
+    """B1/B2/B3 need the number of evaluation deals of the self-play accuracy context."""
     value = options.get(SELFPLAY_DEALS_OPTION)
-    if level not in (B1, B2):
+    if level not in (B1, B2, B3):
         if value is not None:
-            raise ValueError(f"{SELFPLAY_DEALS_OPTION} is only for belief levels b1 and b2")
+            raise ValueError(f"{SELFPLAY_DEALS_OPTION} is only for belief levels b1, b2 and b3")
         return None
     if value is None or int(value) <= 0:
-        raise ValueError(f"Belief levels b1/b2 need a positive [trainer_options] {SELFPLAY_DEALS_OPTION}")
+        raise ValueError(f"Belief levels b1/b2/b3 need a positive [trainer_options] {SELFPLAY_DEALS_OPTION}")
     return int(value)
 
 
@@ -170,8 +171,11 @@ class BeliefTrainer:
     classifier is initialized first) and ``_init_oracle_reference()`` after it.
     """
 
+    supports_b3 = False   # B3's VAE steps with the policy; only PPO wires it (Spec 6 #61)
+
     def _init_belief(self) -> None:
         self.b2: B2Module | None = None
+        self.b3: B3Module | None = None
         self.belief = self._make_encoder(belief_level(self.context.options))
         # B1/B2: deals of the self-play belief-accuracy context in belief.csv (D-102).
         self.belief_selfplay_deals = selfplay_deals(self.context.options, self.belief.level)
@@ -189,6 +193,14 @@ class BeliefTrainer:
         )
 
     def _make_encoder(self, level: str) -> StateEncoder:
+        if level == B3:
+            if not self.supports_b3:
+                raise ValueError("Belief level b3 is only wired into the PPO trainer")
+            self.b2 = B2Module(self.context.options, self.device, self.context.seed)
+            if self.b2.warmup_rounds:
+                raise ValueError("B3 has no warmup (D-115); drop belief_warmup_rounds")
+            self.b3 = B3Module(self.context.options, self.device, self.context.seed, self.b2)
+            return B3Encoder(self.b2, self.b3)
         if level == B2:
             self.b2 = B2Module(self.context.options, self.device, self.context.seed)
             # The warmup rounds count toward total_rounds (D-36).
@@ -202,6 +214,16 @@ class BeliefTrainer:
         (input, actual owners) sample from every seat's decision (D-27).
         """
         level = self.belief.level
+        if level == B3:
+            assert isinstance(self.belief, B3Encoder) and self.b2 is not None
+            state, sample, owners = self.belief.encode_owners(observation, env.public_history())
+            hands = env.true_hands()
+            self.b2.collect(sample, observation, hands)
+            probabilities = frequency_probabilities(observation, owners)
+            actual = true_owners(observation, hands)
+            unseen = actual >= 0
+            self._add_curve_point(float(np.log(probabilities[unseen, actual[unseen]]).mean()))
+            return state
         if level == B2:
             assert isinstance(self.belief, B2Encoder) and self.b2 is not None
             state, sample = self.belief.encode_sample(observation, env.public_history())
@@ -231,19 +253,23 @@ class BeliefTrainer:
 
     def _belief_state(self) -> dict:
         """Extra checkpoint entries of belief levels; empty for stage 1 (unchanged checkpoints)."""
-        if self.belief.level not in (B1, B2):
+        if self.belief.level not in (B1, B2, B3):
             return {}
         state = {"belief_curve": list(self._curve_log_likelihood)}
         if self.b2 is not None:
             state["b2"] = self.b2.state()
+        if self.b3 is not None:
+            state["b3"] = self.b3.state()
         return state
 
     def _restore_belief_state(self, snapshot) -> None:
-        if self.belief.level not in (B1, B2):
+        if self.belief.level not in (B1, B2, B3):
             return
         self._curve_log_likelihood = [float(snapshot["belief_curve"][0]), int(snapshot["belief_curve"][1])]
         if self.b2 is not None:
             self.b2.restore(snapshot["b2"])
+        if self.b3 is not None:
+            self.b3.restore(snapshot["b3"])
 
     @staticmethod
     def final_result_files(options: Mapping[str, object]) -> tuple[str, ...]:
@@ -257,11 +283,18 @@ class BeliefTrainer:
         reference = self._reference_policy
         if self.oracle_reference == self.context.run_id:
             reference = GreedyReference(self.model, self.belief)   # S2-Oracle seed 1 itself
-        if self.belief.level not in (B1, B2):
+        if self.belief.level not in (B1, B2, B3):
             return Stage2EvaluationHook(reference)
         sources = {B1_BASELINE_SOURCE: lambda observation, history: baseline_owner_probabilities(observation)}
         if self.b2 is not None:
             sources[B2_CLASSIFIER_SOURCE] = self.b2.numpy_probabilities
+        if self.b3 is not None:
+            b3, noise = self.b3, torch.Generator().manual_seed(self.context.seed)   # its own stream: results unchanged
+
+            def vae_frequencies(observation, history):
+                owners = b3.sample_owners(ClassifierInput.build(observation, history), observation, history, noise)
+                return frequency_probabilities(observation, owners)
+            sources[B3_VAE_SOURCE] = vae_frequencies
         return Stage2EvaluationHook(
             reference, sources, self.agent_factory(), self.context.num_players, self.belief_selfplay_deals,
         )

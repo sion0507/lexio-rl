@@ -1,6 +1,6 @@
 """2단계 합치기 표 (스펙 5-6 #46, 05-experiments.md 분석 2, D-46, D-108).
 
-`aggregate`가 읽은 정식 결과 중 2단계 실행(실험 이름이 `S2-`로 시작하고 belief 수준이 B0·B1·B2·Oracle)만
+`aggregate`가 읽은 정식 결과 중 2단계 실행(실험 이름이 `S2-`로 시작하고 belief 수준이 B0·B1·B2·B3·Oracle)만
 골라 아래 표를 만든다. 2단계 실행이 하나도 없으면 아무 파일도 쓰지 않는다 (1단계 합치기 결과는 그대로).
 SMOKE처럼 다른 실험 이름의 2단계 설정 결과는 2단계 표에 넣지도, 파일 검사로 건너뛰지도 않는다.
 
@@ -9,7 +9,7 @@ SMOKE처럼 다른 실험 이름의 2단계 설정 결과는 2단계 표에 넣�
 | stage2_ablation.csv | belief 수준별 주 지표(Smart 상대 평균 점수) 시드 평균·95% t 구간(D-67), 승률, Random·Greedy 보조 점수 |
 | stage2_recovery.csv | 숨은 정보 가치 Δ = 주 지표(Oracle) − 주 지표(B0)와 Welch 95% 구간, 회수율 R_k와 분자의 구간 |
 | stage2_deal_distribution.csv | 평가 분배마다 (좌석 회전·시드 평균) Oracle − B0 점수 차이의 분위수와 높음·같음·낮음 비율 |
-| stage2_belief_accuracy.csv | 출처(B0 probe·B1 기준선·B2 분류 모델) × 자기대국·Smart 정확도와 그 차이 |
+| stage2_belief_accuracy.csv | 출처(B0 probe·B1 기준선·B2 분류 모델·B3 VAE) × 자기대국·Smart 정확도와 그 차이 |
 | stage2_phase.csv | belief 수준 × 상대 × 국면 칸(차원별 합계와 전체 포함)의 결정 수 가중 비율, Smart 칸별 belief 정확도(로그우도·장수 오차) |
 | stage2_h4.csv | H4: Oracle 일치율의 "상대 최소 남은 장수 3장 이하" 국면 대 나머지 |
 
@@ -211,7 +211,7 @@ def recovery_rows(groups: dict[str, list[RunResult]]) -> list[dict[str, str]]:
 
     rows = [row("delta", delta.estimate, delta)]
     small = delta.contains_zero()
-    for level in LEVELS[1:3]:   # B1, B2
+    for level in LEVELS[1:4]:   # B1, B2, B3
         if level not in groups:
             continue
         numerator = welch_difference(_main_scores(groups[level]), b0)

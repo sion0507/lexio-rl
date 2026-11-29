@@ -11,6 +11,7 @@ declare the same needs to the harness (D-97).
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from random import Random
 from typing import Any
 
 import numpy as np
@@ -19,8 +20,9 @@ from torch import Tensor
 
 from lexio_rl.belief import B1_DIM, ORACLE_DIM, b1_features, oracle_features
 from lexio_rl.environment import LexioEnv, Observation, PublicHistory
-from lexio_rl.stage2_names import B1, B2, BELIEF_LEVELS, BELIEF_OPTION, LEVEL_LABELS, NONE, ORACLE
+from lexio_rl.stage2_names import B1, B2, B3, BELIEF_LEVELS, BELIEF_OPTION, LEVEL_LABELS, NONE, ORACLE
 from .b2 import B2_DIM, B2_EXTRA_DIM, B2Module, ClassifierInput, b2_extra_features
+from .b3 import B3_FEATURE_DIM, B3Module, b3_features
 from .network import encode_observation
 
 EncodedState = tuple[Tensor, Tensor]
@@ -52,11 +54,11 @@ class StateEncoder:
 
     @property
     def dim(self) -> int:
-        return {NONE: 0, B1: B1_DIM, B2: B2_DIM, ORACLE: ORACLE_DIM}[self.level]
+        return {NONE: 0, B1: B1_DIM, B2: B2_DIM, B3: B2_DIM + B3_FEATURE_DIM, ORACLE: ORACLE_DIM}[self.level]
 
     @property
     def wants_public_history(self) -> bool:
-        return self.level in (B1, B2)
+        return self.level in (B1, B2, B3)
 
     @property
     def privileged(self) -> bool:
@@ -68,7 +70,9 @@ class StateEncoder:
         observation: Observation,
         public_history: PublicHistory | None = None,
         true_hands: Sequence[Sequence[int]] | None = None,
+        rng: Random | None = None,
     ) -> EncodedState:
+        """``rng`` is the harness stream of the deciding seat; only sampling levels (B3) read it."""
         hand, public = encode_observation(observation)
         if self.level == NONE:
             return hand, public
@@ -114,8 +118,32 @@ class B2Encoder(StateEncoder):
             extra = torch.zeros(B2_EXTRA_DIM, dtype=torch.float32)
         return (hand, torch.cat((public, sample.b1, extra))), sample
 
-    def encode(self, observation, public_history=None, true_hands=None) -> EncodedState:
+    def encode(self, observation, public_history=None, true_hands=None, rng=None) -> EncodedState:
         return self.encode_sample(observation, public_history)[0]
+
+
+class B3Encoder(B2Encoder):
+    """B3 input = [B2 input; 148 features of K VAE samples] (D-22). No warmup (D-115 like B2).
+
+    Self-play samples with the run's own noise generator; evaluation seeds a generator from the
+    deciding seat's harness RNG so a policy uses only the supplied randomness.
+    """
+
+    def __init__(self, module: B2Module, vae: B3Module) -> None:
+        super().__init__(module, lambda: True)
+        self.level = B3
+        self.vae = vae
+
+    def encode_owners(self, observation: Observation, public_history: PublicHistory | None,
+                      generator: torch.Generator | None = None) -> tuple[EncodedState, ClassifierInput, np.ndarray]:
+        (hand, public), sample = self.encode_sample(observation, public_history)
+        owners = self.vae.sample_owners(sample, observation, public_history, generator)
+        features = torch.from_numpy(b3_features(observation, owners))
+        return (hand, torch.cat((public, features))), sample, owners
+
+    def encode(self, observation, public_history=None, true_hands=None, rng=None) -> EncodedState:
+        generator = None if rng is None else torch.Generator().manual_seed(rng.getrandbits(63))
+        return self.encode_owners(observation, public_history, generator)[0]
 
 
 NO_BELIEF = StateEncoder(NONE)

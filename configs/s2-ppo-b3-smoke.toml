@@ -1,0 +1,7 @@
+# 2단계 PPO B3 빠른 확인 (스펙 6 #61): 설치와 결과 형식 확인용이고 연구 설정이 아님.
+extends = "s2-ppo-b2-smoke"
+
+[trainer_options]
+belief_level = "b3"
+vae_learning_rate = 0.001
+vae_kl_weight = 1.0

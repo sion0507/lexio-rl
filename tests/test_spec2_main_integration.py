@@ -47,6 +47,9 @@ def test_committed_configs_name_all_three_spec2_opponents():
     """저장소의 설정 파일이 스펙 2의 세 상대를 모두 평가 상대로 쓴다 (05-experiments.md 3절, D-19)."""
     configs = Path(__file__).resolve().parents[1] / "configs"
     for path in sorted(configs.glob("*.toml")):
-        opponents = tomllib.loads(path.read_text(encoding="utf-8")).get("evaluation", {}).get("opponents")
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        opponents = data.get("evaluation", {}).get("opponents")
         if opponents is not None:
-            assert opponents == ["Random", "Greedy", "Smart"], path.name
+            # B4 수읽기 평가는 Smart 상대만 (D-38, D-128)
+            expected = ["Smart"] if data.get("trainer") == "b4_search" else ["Random", "Greedy", "Smart"]
+            assert opponents == expected, path.name

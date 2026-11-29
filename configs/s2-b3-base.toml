@@ -1,0 +1,7 @@
+# 2단계 B3 공통 값 (스펙 6 #61, D-127): S2-B2 정식 설정(분류 모델 lr 0.0003·배치 256·버퍼 50,000·워밍업 없음) + 조건부 VAE.
+# VAE는 B2 분류 모델과 같은 버퍼로 PPO 스텝마다 한 번 학습함. 학습률은 단기 비교 뒤 s2-b3.toml에서 정함.
+extends = "s2-b2"
+
+[trainer_options]
+belief_level = "b3"
+vae_kl_weight = 1.0
