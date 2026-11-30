@@ -25,12 +25,14 @@
 
 Windows에서는 `winget install --id=astral-sh.uv -e`로 uv를 설치한다. macOS·Linux에서는 `curl -LsSf https://astral.sh/uv/install.sh | sh`를 실행한다. 다른 설치 방법은 [uv 공식 설치 문서](https://docs.astral.sh/uv/getting-started/installation/)를 참고한다.
 
-저장소 루트에서 다음 명령을 실행한다. uv가 Python 3.13과 잠금 파일에 기록된 의존성을 준비하고 `lexio_rl` 패키지를 설치한다 ([D-53·D-56](docs/decisions.md)).
+저장소 루트에서 다음 명령을 실행한다. uv가 Python 3.13과 잠금 파일에 기록된 의존성을 준비하고 `lexio_rl` 패키지를 설치한다 ([D-53·D-56](docs/decisions.md)). PyTorch는 extra로만 설치되므로 `--extra`를 꼭 붙인다. NVIDIA GPU(CUDA 13.2를 지원하는 드라이버)는 `cu132`, GPU가 없거나 macOS면 `cpu`를 쓴다. 한 번 설치한 뒤의 `uv run --locked`에는 붙이지 않아도 된다.
 
 ```sh
-uv sync --locked
+uv sync --locked --extra cu132    # 또는 --extra cpu
 uv run --locked pytest
 ```
+
+공개한 가중치로 실험 결과를 다시 확인하는 방법은 [REPRODUCE.md](REPRODUCE.md)에 있다.
 
 `lexio_rl.LexioEnv`는 3·4·5인 라운드의 학습 환경이다. `reset(3, seed=42)`로 분배하거나 `reset(3, hands=...)`에 좌석 순서대로 타일 ID를 넘긴다. 타일 ID는 `(숫자 - 1) * 4 + 무늬`이며 무늬 번호는 구름·별·달·해 순서로 0부터 시작한다.
 
